@@ -184,7 +184,7 @@ void BPlusTreeNode::insert_pairs(int pos, const char* key, const Rid* rid, int n
         set_rid(i + n, *get_rid(i));
     }
     for (int i = 0; i < n; i++) {
-        set_key(pos + i, key + i * file_header_->key_length_);
+        set_key(pos + i, key + static_cast<std::ptrdiff_t>(i) * file_header_->key_length_);
         set_rid(pos + i, rid[i]);
     }
     set_size(get_size() + n);
