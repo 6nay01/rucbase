@@ -14,6 +14,10 @@
 /*
 LRUReplacer实现了LRU替换策略
 */
+
+/** @brief 调试工具：读取替换器内部状态以校验不变量。不属于 Lab1 评分内容，可删除。 */
+class BpmInvariantChecker;
+
 class LRUReplacer : public Replacer {
 public:
     /**
@@ -33,6 +37,8 @@ public:
     size_t Size() override;
 
 private:
+    friend class BpmInvariantChecker;
+
     std::mutex latch_;               // 互斥锁
     std::list<frame_id_t> LRUlist_;  // 按加入的时间顺序存放unpinned pages的frame id，首部表示最近被访问
     std::unordered_map<frame_id_t, std::list<frame_id_t>::iterator> LRUhash_;  // frame_id_t -> unpinned pages的frame id

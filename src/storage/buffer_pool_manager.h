@@ -25,7 +25,7 @@ private:
     std::list<frame_id_t> free_list_;                                ///< 尚未映射磁盘页的空闲帧。
     DiskManager* disk_manager_;                                      ///< 借用，必须比 *this 活得更长。
     std::unique_ptr<Replacer> replacer_;                             ///< 独占的淘汰器，当前为 LRU。
-    mutable std::mutex latch_;                                       ///< 保护页表、空闲链表和诊断快照。
+    mutable std::mutex latch_;                                       ///< 保护页表、空闲链表、帧内容、磁盘读写和诊断快照。
 
 public:
     BufferPoolManager(size_t pool_size, DiskManager* disk_manager)
@@ -77,7 +77,9 @@ public:
     void discard_file_pages(int fd);
 
 private:
+    /** @brief 取一个可复用帧；调用方必须持有 latch_。 */
     bool find_victim_page(frame_id_t* frame_id);
 
+    /** @brief 覆盖帧内容与身份；调用方必须持有 latch_。 */
     void update_page(Page* page, PageId new_page_id, frame_id_t new_frame_id);
 };

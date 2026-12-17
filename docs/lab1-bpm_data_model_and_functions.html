@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缓冲池三件套与 8 个函数 · RUCBase Lab1</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f5f0;
+  --card:#ffffff;
+  --line:#e9e3d6;
+  --ink:#14171e;
+  --body:#3a4256;
+  --muted:#7c7a72;
+  --primary:#2f6f5e;
+  --primary-soft:rgba(47,111,94,.08);
+  --primary-line:rgba(47,111,94,.28);
+  --warm:#c97b3f;
+  --warm-soft:rgba(201,123,63,.09);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--body);
+  font-family:'Outfit','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif;
+  font-size:15px;
+  line-height:1.62;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:56px 24px 80px}
+
+/* ---------- header ---------- */
+.eyebrow{
+  font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--primary);margin:0 0 14px
+}
+h1{
+  font-family:'DM Serif Display','Noto Serif SC',serif;font-weight:400;
+  font-size:34px;line-height:1.25;color:var(--ink);margin:0 0 14px;letter-spacing:-.005em
+}
+.lede{font-size:16px;color:var(--body);margin:0;max-width:62ch}
+.meta{margin-top:18px;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--muted)}
+
+/* ---------- sections ---------- */
+section{margin-top:52px}
+h2{
+  font-family:'DM Serif Display','Noto Serif SC',serif;font-weight:400;
+  font-size:25px;color:var(--ink);margin:0 0 8px;letter-spacing:-.005em;
+  display:flex;align-items:center;gap:10px
+}
+h2 svg{width:19px;height:19px;color:var(--primary);flex:none}
+.sub{color:var(--muted);font-size:14px;margin:0 0 22px;max-width:70ch}
+
+/* ---------- cards ---------- */
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:16px;
+  padding:20px 22px;box-shadow:0 2px 8px rgba(0,0,0,.04)
+}
+.grid2{display:grid;gap:16px}
+@media(min-width:860px){.grid2{grid-template-columns:1fr 1fr}}
+.grid-wide{display:grid;gap:16px}
+@media(min-width:860px){.grid-wide{grid-template-columns:1.15fr .85fr}}
+
+/* ---------- table ---------- */
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);
+  border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--primary-soft);color:var(--primary);font-weight:600;font-size:12.5px;
+  letter-spacing:.04em;text-transform:uppercase}
+tr:last-child td{border-bottom:none}
+td code,th code{font-family:'JetBrains Mono',monospace;font-size:12.5px}
+
+/* ---------- kv ---------- */
+.kv{display:grid;grid-template-columns:104px 1fr;row-gap:9px;column-gap:16px;margin:0}
+.kv dt{color:var(--muted);border-bottom:1px dashed var(--line);padding-bottom:7px;font-size:13px}
+.kv dd{margin:0;border-bottom:1px dashed var(--line);padding-bottom:7px;color:var(--ink);font-size:14px}
+.kv dd code{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--primary)}
+
+/* ---------- figure ---------- */
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:16px;
+  padding:18px 18px 12px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:12.5px;color:var(--muted);padding:10px 4px 4px;line-height:1.55}
+
+/* ---------- function cards ---------- */
+.fn{
+  background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;
+  box-shadow:0 2px 8px rgba(0,0,0,.04);display:flex;flex-direction:column;gap:9px;
+  transition:transform .2s ease,box-shadow .2s ease
+}
+.fn:hover{transform:translateY(-2px);box-shadow:0 6px 18px -4px rgba(0,0,0,.08)}
+.fn-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.fn-no{font-family:'JetBrains Mono',monospace;font-size:12px;color:#fff;background:var(--primary);
+  border-radius:6px;padding:2px 7px;line-height:1.5;flex:none}
+.fn code{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--ink);font-weight:500}
+.fn-sum{margin:0;font-size:14px;color:var(--body)}
+.fn-steps{margin:0;padding-left:18px;font-size:13.5px;color:var(--body)}
+.fn-steps li{margin-bottom:4px}
+.fn-steps li:last-child{margin-bottom:0}
+.fn-steps b{color:var(--primary);font-weight:600}
+.fn-ret{margin:0;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:9px}
+.fn-ret span{color:var(--warm);font-weight:600}
+
+/* ---------- invariants ---------- */
+ul.inv{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+ul.inv li{display:flex;gap:11px;align-items:flex-start;font-size:14px}
+ul.inv svg{width:16px;height:16px;color:var(--primary);flex:none;margin-top:4px}
+ul.inv b{color:var(--ink);font-weight:600}
+
+.note{
+  background:var(--warm-soft);border:1px solid rgba(201,123,63,.25);border-radius:14px;
+  padding:14px 18px;font-size:13.5px;color:var(--body)
+}
+.note b{color:#a05f27}
+code.inline{font-family:'JetBrains Mono',monospace;font-size:12.5px;
+  background:var(--primary-soft);color:var(--primary);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">RUCBase · Lab1 存储管理</p>
+    <h1>缓冲池的三件套，与 8 个搬运页面的函数</h1>
+    <p class="lede">
+      <b>PageId</b> 是磁盘上某个页的<b>逻辑身份</b>，<b>frame_id</b> 是内存里某个槽位的<b>物理位置</b>，
+      <b>Page</b> 是这个槽位上真正装着的 4KB 数据和它的元信息。缓冲池做的全部事情，
+      就是围绕「把一个 PageId 装进某个 frame_id，必要时再搬回去」展开。
+    </p>
+    <p class="meta">src/storage/page.h · src/storage/buffer_pool_manager.{h,cpp} · src/replacer/lru_replacer.cpp</p>
+  </header>
+
+  <section>
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg>
+      三层结构与两张映射表
+    </h2>
+    <p class="sub">左边是磁盘，右边是内存，中间是页表。页表是唯一的双向枢纽：查它得到帧号，从帧号读回页身份。</p>
+
+    <figure>
+      <svg viewBox="0 0 800 330" role="img" aria-label="磁盘、页表与内存帧数组的三层映射">
+        <defs>
+          <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#2f6f5e"/>
+          </marker>
+          <marker id="arw2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#c97b3f"/>
+          </marker>
+        </defs>
+
+        <!-- column headers -->
+        <text x="18" y="18" font-family="Outfit" font-size="13" fill="#7c7a72">磁盘文件 · fd = 3</text>
+        <text x="292" y="18" font-family="Outfit" font-size="13" fill="#7c7a72">页表</text>
+        <text x="556" y="18" font-family="Outfit" font-size="13" fill="#7c7a72">内存帧数组 pages_[pool_size]</text>
+
+        <!-- disk pages -->
+        <g>
+          <rect x="18" y="34" width="66" height="46" rx="8" fill="#f1ede4" stroke="#ded7c6"/>
+          <text x="51" y="62" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#3a4256">page 7</text>
+          <rect x="94" y="34" width="66" height="46" rx="8" fill="#f1ede4" stroke="#ded7c6"/>
+          <text x="127" y="62" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#3a4256">page 8</text>
+          <rect x="170" y="34" width="66" height="46" rx="8" fill="#f1ede4" stroke="#ded7c6"/>
+          <text x="203" y="62" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#3a4256">page 9</text>
+        </g>
+        <text x="18" y="104" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">偏移 = page_no × 4096</text>
+
+        <!-- page table -->
+        <rect x="292" y="34" width="228" height="112" rx="12" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".45"/>
+        <text x="308" y="58" font-family="JetBrains Mono" font-size="11.5" fill="#2f6f5e">page_table_ : map&lt;PageId, frame_id_t&gt;</text>
+        <text x="308" y="82" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">{fd=3, no=7} → 0</text>
+        <text x="308" y="104" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">{fd=3, no=8} → 1</text>
+        <text x="308" y="126" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">{fd=3, no=9} → 2</text>
+
+        <!-- frames -->
+        <g>
+          <rect x="556" y="34" width="222" height="112" rx="12" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".45"/>
+          <text x="572" y="56" font-family="JetBrains Mono" font-size="11.5" fill="#2f6f5e">frames_[0]   id_={3,7}  pin=1  dirty</text>
+          <text x="572" y="78" font-family="JetBrains Mono" font-size="11.5" fill="#2f6f5e">frames_[1]   id_={3,8}  pin=0  clean</text>
+          <text x="572" y="100" font-family="JetBrains Mono" font-size="11.5" fill="#2f6f5e">frames_[2]   id_={3,9}  pin=1  clean</text>
+          <text x="572" y="126" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">data_[4096B] + is_dirty_ + pin_count_</text>
+        </g>
+
+        <!-- arrows -->
+        <path d="M240 57 L286 57" stroke="#2f6f5e" stroke-width="1.8" fill="none" marker-end="url(#arw)"/>
+        <text x="263" y="45" text-anchor="middle" font-family="Outfit" font-size="10.5" fill="#7c7a72">查询</text>
+
+        <path d="M524 57 L550 57" stroke="#2f6f5e" stroke-width="1.8" fill="none" marker-end="url(#arw)"/>
+        <text x="537" y="45" text-anchor="middle" font-family="Outfit" font-size="10.5" fill="#7c7a72">下标</text>
+
+        <path d="M667 152 C667 250 130 250 51 92" stroke="#c97b3f" stroke-width="1.8" fill="none" stroke-dasharray="5 4" marker-end="url(#arw2)"/>
+        <text x="360" y="243" text-anchor="middle" font-family="Outfit" font-size="11.5" fill="#a05f27">write_page(fd, page_no, data) — 脏页写回 / flush</text>
+
+        <path d="M51 92 C51 300 400 300 560 300" stroke="#7c7a72" stroke-width="1.4" fill="none" stroke-dasharray="4 5" marker-end="url(#arw)"/>
+        <text x="300" y="316" text-anchor="middle" font-family="Outfit" font-size="11.5" fill="#7c7a72">read_page(fd, page_no, data) — 缺页时把磁盘内容读进帧</text>
+      </svg>
+      <figcaption>
+        同一个 <code class="inline">PageId</code> 在池中最多对应一个帧；但一个 <code class="inline">frame_id</code> 可以先后承载不同的
+        <code class="inline">PageId</code>（帧会被复用）。
+      </figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      三个标识符各装了什么
+    </h2>
+    <p class="sub">它们回答的是三个不同的问题：我在磁盘上的哪个页？我在内存的哪个槽位？这个槽位上装的是什么、脏不脏、被谁占着？</p>
+
+    <div class="grid-wide">
+      <div class="card">
+        <dl class="kv">
+          <dt>PageId</dt>
+          <dd><code>page.h</code> 的结构体，<b>逻辑身份</b>：<code>{int fd, page_id_t page_no}</code></dd>
+          <dt>fd</dt>
+          <dd>文件描述符，运行时整数；<b>会被复用</b>——文件关掉后新文件可能拿到同一个 fd</dd>
+          <dt>page_no</dt>
+          <dd>该文件内的页序号，从 0 开始；磁盘偏移 = <code>page_no × 4096</code></dd>
+          <dt>相等性</dt>
+          <dd>按 <code>(fd, page_no)</code> 整体比较，配 <code>PageIdHash</code> 供哈希表使用</dd>
+          <dt>默认值</dt>
+          <dd><code>{-1, -1}</code>，表示「尚未绑定任何磁盘页」</dd>
+          <dt>谁在用</dt>
+          <dd>上层构造它传给缓冲池；缓冲池用它做 <code>page_table_</code> 的键</dd>
+        </dl>
+      </div>
+
+      <div class="card">
+        <dl class="kv">
+          <dt>frame_id</dt>
+          <dd><code>frame_id_t = int32_t</code>，<b>物理位置</b>：帧数组 <code>pages_</code> 的下标</dd>
+          <dt>取值范围</dt>
+          <dd><code>[0, pool_size)</code>，构造时一次性把所有下标塞进 <code>free_list_</code></dd>
+          <dt>含义</dt>
+          <dd>只表示「第几个内存槽位」，与数据内容无关</dd>
+          <dt>谁在用</dt>
+          <dd>缓冲池内部用；页表的值、LRU 替换器的元素都是它</dd>
+          <dt>复用</dt>
+          <dd>淘汰后帧号不变、装的 <code>PageId</code> 换人</dd>
+          <dt>非法值</dt>
+          <dd><code>INVALID_FRAME_ID = -1</code></dd>
+        </dl>
+      </div>
+
+      <div class="card" style="grid-column:1/-1">
+        <dl class="kv" style="grid-template-columns:104px 1fr 1fr">
+          <dt></dt>
+          <dd style="color:var(--muted);font-size:12.5px;border-bottom:1px solid var(--line)">成员</dd>
+          <dd style="color:var(--muted);font-size:12.5px;border-bottom:1px solid var(--line)">作用</dd>
+
+          <dt>id_</dt>
+          <dd><code>PageId id_</code></dd>
+          <dd>这个帧当前承载的是哪个磁盘页；与页表反向对应</dd>
+
+          <dt>data_</dt>
+          <dd><code>char data_[PAGE_SIZE]</code>，4096 字节</dd>
+          <dd>页的真实内容：记录页是「页头 + bitmap + 槽位」，索引页是 B+ 树节点</dd>
+
+          <dt>is_dirty_</dt>
+          <dd><code>bool</code></dd>
+          <dd>内存与磁盘是否不一致；为 true 必须在帧被复用前写回</dd>
+
+          <dt>pin_count_</dt>
+          <dd><code>int</code></dd>
+          <dd>被引用次数；<b>大于 0 时该帧不可淘汰</b></dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+      一个帧的三种状态
+    </h2>
+    <p class="sub">理解缓冲池的关键不是记住 8 个函数，而是记住帧的三种归属：空闲链表、正在使用、等待淘汰。</p>
+
+    <figure>
+      <svg viewBox="0 0 780 330" role="img" aria-label="帧的三种状态与状态转换">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#2f6f5e"/>
+          </marker>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#c97b3f"/>
+          </marker>
+        </defs>
+
+        <!-- A 空闲态 -->
+        <rect x="16" y="34" width="212" height="96" rx="14" fill="#fbf9f4" stroke="#ded7c6" stroke-dasharray="5 4"/>
+        <text x="34" y="62" font-family="Outfit" font-size="15" font-weight="600" fill="#14171e">空闲态</text>
+        <text x="34" y="86" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">在 free_list_ 中</text>
+        <text x="34" y="106" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">id_ = {-1, -1}，无数据</text>
+
+        <!-- B 占用态 -->
+        <rect x="284" y="34" width="212" height="96" rx="14" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+        <text x="302" y="62" font-family="Outfit" font-size="15" font-weight="600" fill="#14171e">占用态（被 pin）</text>
+        <text x="302" y="86" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">在 page_table_ 中</text>
+        <text x="302" y="106" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">pin_count_ &gt; 0，不可淘汰</text>
+
+        <!-- C 可淘汰态 -->
+        <rect x="552" y="34" width="212" height="96" rx="14" fill="#ffffff" stroke="#c97b3f" stroke-opacity=".45"/>
+        <text x="570" y="62" font-family="Outfit" font-size="15" font-weight="600" fill="#14171e">可淘汰态</text>
+        <text x="570" y="86" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">在 page_table_ 中</text>
+        <text x="570" y="106" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">pin_count_ = 0，在 LRUlist_ 里</text>
+
+        <!-- transitions -->
+        <path d="M232 68 L278 68" stroke="#2f6f5e" stroke-width="1.8" fill="none" marker-end="url(#a1)"/>
+        <text x="255" y="58" text-anchor="middle" font-family="Outfit" font-size="11" fill="#2f6f5e">取帧</text>
+        <text x="255" y="90" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">new_page</text>
+
+        <path d="M500 68 L546 68" stroke="#2f6f5e" stroke-width="1.8" fill="none" marker-end="url(#a1)"/>
+        <text x="523" y="58" text-anchor="middle" font-family="Outfit" font-size="11" fill="#2f6f5e">unpin 归零</text>
+        <text x="523" y="90" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">unpin_page</text>
+
+        <path d="M600 134 C600 196 420 196 372 136" stroke="#c97b3f" stroke-width="1.8" fill="none" marker-end="url(#a2)"/>
+        <text x="486" y="192" text-anchor="middle" font-family="Outfit" font-size="11" fill="#a05f27">淘汰（脏页先写回）</text>
+        <text x="486" y="209" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">victim → fetch_page / new_page</text>
+
+        <path d="M252 118 C252 250 120 250 118 138" stroke="#7c7a72" stroke-width="1.6" fill="none" stroke-dasharray="4 4" marker-end="url(#a1)"/>
+        <text x="152" y="256" text-anchor="middle" font-family="Outfit" font-size="11" fill="#7c7a72">delete_page 回收帧</text>
+        <text x="152" y="273" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">需 pin_count_ = 0</text>
+
+        <!-- free list pool -->
+        <text x="16" y="300" font-family="Outfit" font-size="12.5" fill="#7c7a72">free_list_ 存的是「还没被用过或已回收」的帧；LRUlist_ 存的是「用过但当前没人要的帧」。</text>
+      </svg>
+      <figcaption>
+        关键点：一个帧<strong>不会同时</strong>出现在 free_list_ 和 LRUlist_ 里；被 <code class="inline">delete_page</code> 回收时必须用
+        <code class="inline">replacer_->pin(frame_id)</code> 把它从替换器里摘掉，否则同一帧会被分配两次。
+      </figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      8 个函数逐个拆解
+    </h2>
+    <p class="sub">2 个私有辅助函数负责「取帧」和「换身份」，6 个公开接口负责对外的取用、创建、解除固定、刷盘与删除。</p>
+
+    <div class="grid2">
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">01</span><code>bool find_victim_page(frame_id_t*)</code></div>
+        <p class="fn-sum">私有辅助：找一个「可以拿来装新页」的帧。</p>
+        <ol class="fn-steps">
+          <li>free_list_ 非空 → 取队首（空闲帧，从未绑定过磁盘页）</li>
+          <li>否则交给 <b>replacer_-&gt;victim()</b> → 取 LRU 链尾（最久没被用的帧）</li>
+          <li>返回 true 表示帧已被「占用」，调用方必须立刻往里填新页</li>
+        </ol>
+        <p class="fn-ret"><span>返回</span> false = 所有帧都被 pin 住，没有可用帧</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">02</span><code>void update_page(Page*, PageId, frame_id_t)</code></div>
+        <p class="fn-sum">私有辅助：把帧的「旧身份」换成「新身份」，并清掉旧内容。</p>
+        <ol class="fn-steps">
+          <li>旧页 <b>is_dirty_</b> → 用<b>旧 PageId</b> 把 data_ 写回磁盘，并清脏</li>
+          <li><code>page_table_.erase(旧 PageId)</code> 摘掉旧映射</li>
+          <li><code>reset_memory()</code> 清零 data_，pin_count_=0、is_dirty_=false</li>
+          <li>id_ = 新 PageId；<code>page_table_[新 PageId] = 新 frame_id</code></li>
+        </ol>
+        <p class="fn-ret"><span>要点</span> 写回必须用旧身份，用新 PageId 会把脏数据写坏别人的位置</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">03</span><code>Page* fetch_page(PageId page_id)</code></div>
+        <p class="fn-sum">取一个已存在的磁盘页到内存并固定住。</p>
+        <ol class="fn-steps">
+          <li><b>命中</b>：page_table_ 找到 → pin_count_++ → <code>replacer_->pin()</code> 把帧移出可淘汰集合 → 返回</li>
+          <li><b>未命中</b>：<code>find_victim_page()</code> 找帧，找不到返回 nullptr</li>
+          <li><code>update_page()</code> 写回脏页 + 把帧身份改成目标页</li>
+          <li><code>disk_manager_->read_page()</code> 把磁盘内容读进 data_</li>
+          <li>pin_count_ = 1，<code>replacer_->pin()</code> → 返回 Page*</li>
+        </ol>
+        <p class="fn-ret"><span>返回</span> Page* ／ nullptr（无可用帧）</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">04</span><code>Page* new_page(PageId* page_id)</code></div>
+        <p class="fn-sum">在内存里造一个新页，并占掉一个帧。入参只用到 fd，page_no 会被覆盖。</p>
+        <ol class="fn-steps">
+          <li>取帧；没有可用帧返回 nullptr</li>
+          <li>被复用帧上的旧页若是脏页，<b>按旧身份</b>写回；erase 旧映射</li>
+          <li><code>allocate_page(fd)</code> 分配新页号 new_no</li>
+          <li>清零 data_、pin_count_=1、is_dirty_=false、id_={fd,new_no}，登记页表</li>
+          <li>把新页零内容写盘，保证文件长度覆盖新页号</li>
+          <li><code>*page_id->page_no = new_no</code>，返回 Page*</li>
+        </ol>
+        <p class="fn-ret"><span>要点</span> 分配页号与写盘必须在同一把锁内，否则别人会读到还没落盘的页号</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">05</span><code>bool unpin_page(PageId, bool is_dirty)</code></div>
+        <p class="fn-sum">用完页后释放一次引用；引用归零后该帧才允许被淘汰。</p>
+        <ol class="fn-steps">
+          <li>页不在池中 → false；pin_count_ ≤ 0 → false</li>
+          <li>pin_count_--；<b>减到 0</b> 才调 <code>replacer_->unpin()</code> 进可淘汰集合</li>
+          <li>is_dirty=true → 置脏标记（<b>累计</b>，脏标记只由 flush / 淘汰清除）</li>
+        </ol>
+        <p class="fn-ret"><span>要点</span> 一次 unpin 只减一次引用，多个持有者要各自 unpin 一次</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">06</span><code>bool flush_page(PageId page_id)</code></div>
+        <p class="fn-sum">强制把一页写回磁盘，「强制」= 不看脏不脏、不看有没有被 pin。</p>
+        <ol class="fn-steps">
+          <li>页不在池中 → false</li>
+          <li>找到帧 → <code>write_page(fd, page_no, data, 4096)</code></li>
+          <li>写完清脏标记 → true</li>
+        </ol>
+        <p class="fn-ret"><span>要点</span> 正在被使用的页也能刷，这是「强制」二字的含义</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">07</span><code>void flush_all_pages(int fd)</code></div>
+        <p class="fn-sum">把某个文件在池中的所有页批量写回磁盘。</p>
+        <ol class="fn-steps">
+          <li>遍历 page_table_，只处理 <code>page_id.fd == fd</code> 的页</li>
+          <li>逐个 write_page 并清脏标记</li>
+          <li>用 fd 过滤，是因为一个池子里可能同时装着多个文件的页</li>
+        </ol>
+        <p class="fn-ret"><span>用途</span> 关闭表 / 索引文件前先落盘</p>
+      </article>
+
+      <article class="fn">
+        <div class="fn-head"><span class="fn-no">08</span><code>bool delete_page(PageId page_id)</code></div>
+        <p class="fn-sum">把一页从缓冲池里彻底移走，并把帧还给空闲链表。</p>
+        <ol class="fn-steps">
+          <li>页不在池中 → true（幂等，重复删也算成功）</li>
+          <li>pin_count_ ≠ 0 → false（正被人用着，不能删）</li>
+          <li>写回磁盘并清脏 → erase 页表 → <code>replacer_->pin()</code> 从替换器摘除</li>
+          <li>重置帧（清零、pin_count_=0、id_={-1,-1}）→ <code>free_list_.push_back</code></li>
+        </ol>
+        <p class="fn-ret"><span>要点</span> 删页 ≠ 删数据：磁盘上的页还在，只是从池里搬走了</p>
+      </article>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      必须一直成立的不变量
+    </h2>
+    <p class="sub">这几条一旦被破坏，就会出现「读到别的页的数据」「同一页被加载两次」这类诡异 bug。</p>
+    <div class="card">
+      <ul class="inv">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>页表是唯一入口</b>：同一个 PageId 在池中最多出现一次，命中一律走 page_table_。</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>pin_count_ &gt; 0 的帧绝不可淘汰</b>：它不在 LRUlist_ 里，victim() 选不到它。</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>脏页复用前必写回</b>：update_page() 与 new_page() 都先写回旧身份，再改身份。</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>一个帧只属于一个集合</b>：free_list_ 与 LRUlist_ 不重叠，回收时要同时从替换器摘除。</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>frames_[id].id_ 与页表反向一致</b>：谁在帧里，页表就指向谁。</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>以上全部在同一把 latch_ 下</b>：页表、空闲链表、帧内容、磁盘读写一起保护。</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+      两个容易踩的坑
+    </h2>
+    <div class="grid2">
+      <div class="note">
+        <b>fd 会被复用。</b>PageId 里的 fd 只是运行时整数，文件关闭后可能被别的文件拿走。所以框架在关文件前要调
+        <code class="inline">discard_file_pages(fd)</code>，把该 fd 的页全部落盘并移出缓冲池；否则新文件打开后读到的是旧文件的陈旧页面。
+      </div>
+      <div class="note">
+        <b>写回要用旧身份。</b>脏页写回磁盘时，页号必须是这个帧<em>原来</em>的 PageId。改成新 PageId 再写，就会把脏数据覆盖到另一个逻辑页上——而且往往不报错，只是数据悄悄错了。
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

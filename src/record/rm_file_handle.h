@@ -133,4 +133,16 @@ private:
     RmPageHandle create_page_handle();
 
     void release_page_handle(RmPageHandle& page_handle);
+
+    /**
+     * @brief 同步指定页面的空闲页链表成员关系。
+     *
+     * 空闲页链表里保存的正好是未满的数据页：页面变满时必须摘出链表，
+     * 页面重新可用时必须挂进链表。链表中的页面不一定是链表头，
+     * 因此需要沿链表查找，而不是直接操作链表头。
+     *
+     * @param page_no 页面号
+     * @param page_is_full 该页面当前是否已满
+     */
+    void sync_page_in_free_list(int page_no, bool page_is_full);
 };

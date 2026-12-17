@@ -6,7 +6,9 @@
 #include <condition_variable>
 #include <list>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
+#include <vector>
 
 #include "common/config.h"
 #include "common/defs.h"
@@ -42,6 +44,17 @@ class LockManager {
         GroupLockMode group_lock_mode_ = GroupLockMode::NON_LOCK;  // 加锁队列的锁模式
     };
 
+    struct IndexPredicateLock {
+        txn_id_t txn_id;
+        std::optional<std::vector<char>> lower_key;
+        bool lower_inclusive;
+        std::optional<std::vector<char>> upper_key;
+        bool upper_inclusive;
+        bool exclusive_key;
+        std::vector<ColType> column_types;
+        std::vector<int> column_lengths;
+    };
+
 public:
     LockManager() = default;
 
@@ -59,9 +72,30 @@ public:
 
     bool lock_IX_on_table(Transaction* txn, int tab_fd);
 
+    bool lock_shared_on_index_range(Transaction* txn,
+                                    int index_fd,
+                                    std::optional<std::vector<char>> lower_key,
+                                    bool lower_inclusive,
+                                    std::optional<std::vector<char>> upper_key,
+                                    bool upper_inclusive,
+                                    const std::vector<ColType>& column_types,
+                                    const std::vector<int>& column_lengths);
+
+    bool lock_exclusive_on_index_key(Transaction* txn,
+                                     int index_fd,
+                                     const std::vector<char>& key,
+                                     const std::vector<ColType>& column_types,
+                                     const std::vector<int>& column_lengths);
+
+    void unlock_index_predicates(Transaction* txn);
+
     bool unlock(Transaction* txn, LockDataId lock_data_id);
 
 private:
+    bool lock(Transaction* txn, const LockDataId& lock_data_id, LockMode lock_mode);
+    static bool compatible(LockMode left, LockMode right);
+
     std::mutex latch_;                                             // 用于锁表的并发
     std::unordered_map<LockDataId, LockRequestQueue> lock_table_;  // 全局锁表
+    std::unordered_map<int, std::vector<IndexPredicateLock>> index_predicate_locks_;
 };

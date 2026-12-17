@@ -108,16 +108,15 @@ void QlManager::run_cmd_utility(const Plan& plan, txn_id_t* txn_id, Context* con
             }
             case T_Transaction_begin: {
                 if (context->transaction() == nullptr) {
-                    throw NotImplementedError("Lab 4 transaction control");
+                    throw InternalError("BEGIN requires an active session transaction");
                 }
                 context->transaction()->set_txn_mode(true);
                 break;
             }
             case T_Transaction_commit: {
-                if (context->transaction() == nullptr) {
-                    throw NotImplementedError("Lab 4 transaction control");
-                }
-                context->set_transaction(txn_mgr_->get_transaction(*txn_id));
+                Transaction* txn = txn_mgr_->get_transaction(*txn_id);
+                if (txn == nullptr) throw InternalError("COMMIT requires an active session transaction");
+                context->set_transaction(txn);
                 txn_mgr_->commit(context->transaction(), context->log_manager());
                 context->set_transaction(nullptr);
                 *txn_id = INVALID_TXN_ID;
@@ -125,10 +124,9 @@ void QlManager::run_cmd_utility(const Plan& plan, txn_id_t* txn_id, Context* con
             }
             case T_Transaction_rollback:
             case T_Transaction_abort: {
-                if (context->transaction() == nullptr) {
-                    throw NotImplementedError("Lab 4 transaction control");
-                }
-                context->set_transaction(txn_mgr_->get_transaction(*txn_id));
+                Transaction* txn = txn_mgr_->get_transaction(*txn_id);
+                if (txn == nullptr) throw InternalError("ABORT requires an active session transaction");
+                context->set_transaction(txn);
                 txn_mgr_->abort(context->transaction(), context->log_manager());
                 context->set_transaction(nullptr);
                 *txn_id = INVALID_TXN_ID;

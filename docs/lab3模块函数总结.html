@@ -1,0 +1,1658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>`src/analyze` / `src/optimizer` / `src/portal` / `src/execution` 模块函数总结（Lab 3）</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f6f8fa;
+  --border: #d0d7de;
+  --text: #1f2328;
+  --text-soft: #59636e;
+  --accent: #0969da;
+  --todo: #bc4c00;
+  --todo-bg: #fff1e5;
+  --fw: #8250df;
+  --code-bg: #f6f8fa;
+  --shadow: 0 1px 3px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-soft: #9198a1;
+    --accent: #58a6ff;
+    --todo: #ffa657;
+    --todo-bg: #2b1d10;
+    --fw: #d2a8ff;
+    --code-bg: #161b22;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC",
+               "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.layout { display: flex; max-width: 1440px; margin: 0 auto; gap: 2rem; padding: 0 1.5rem; }
+
+/* ---- 目录侧栏 ---- */
+.toc {
+  position: sticky; top: 0; align-self: flex-start;
+  width: 270px; flex: 0 0 270px;
+  max-height: 100vh; overflow-y: auto;
+  padding: 1.75rem 0 2rem;
+  border-right: 1px solid var(--border);
+}
+.toc h2 {
+  font-size: .78rem; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text-soft); margin: 0 0 .6rem; font-weight: 600;
+}
+.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+.toc ol li { counter-increment: toc; }
+.toc ol ol { counter-reset: toc2; margin-left: .9rem; border-left: 1px solid var(--border); padding-left: .6rem; }
+.toc ol ol li { counter-increment: toc2; }
+.toc a {
+  display: block; padding: .22rem 0; color: var(--text-soft);
+  text-decoration: none; font-size: .86rem; line-height: 1.5;
+}
+.toc a:hover { color: var(--accent); }
+.toc a.lv2 { font-weight: 600; color: var(--text); }
+.toc a.lv3 { padding-left: .9rem; font-size: .82rem; }
+.toc a.lv4 { padding-left: 1.8rem; font-size: .8rem; }
+
+/* ---- 正文 ---- */
+main { flex: 1 1 auto; min-width: 0; padding: 2rem 0 5rem; }
+h1, h2, h3, h4 { line-height: 1.35; scroll-margin-top: 1.5rem; }
+h1 {
+  font-size: 1.9rem; margin: 0 0 1.2rem;
+  padding-bottom: .55rem; border-bottom: 1px solid var(--border);
+}
+h2 {
+  font-size: 1.45rem; margin: 2.6rem 0 1rem;
+  padding-bottom: .4rem; border-bottom: 1px solid var(--border);
+}
+h3 { font-size: 1.13rem; margin: 1.9rem 0 .75rem; }
+h4 { font-size: 1rem; margin: 1.4rem 0 .6rem; }
+p { margin: .7rem 0; }
+a { color: var(--accent); }
+strong { font-weight: 650; }
+
+/* ---- 代码 ---- */
+code {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px;
+  padding: .1em .38em; font-size: .86em;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+               "Liberation Mono", "Noto Sans Mono CJK SC", monospace;
+  white-space: nowrap;
+}
+pre {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 1rem 1.1rem; overflow-x: auto; box-shadow: var(--shadow); line-height: 1.5;
+}
+pre code {
+  background: none; border: none; padding: 0; white-space: pre; font-size: .84rem;
+}
+
+/* ---- 表格 ---- */
+table {
+  border-collapse: separate; border-spacing: 0; width: 100%; margin: 1rem 0;
+  font-size: .88rem; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+}
+thead th {
+  background: var(--bg-soft); text-align: left; font-weight: 600;
+  padding: .55rem .75rem; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+tbody td { padding: .5rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-soft) 45%, transparent); }
+td code { white-space: normal; word-break: break-word; }
+
+/* ---- 引用块 ---- */
+blockquote {
+  margin: 1rem 0; padding: .7rem 1rem; color: var(--text-soft);
+  background: var(--bg-soft); border-left: 4px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+}
+blockquote p { margin: .35rem 0; }
+
+/* ---- 徽章 ---- */
+.badge {
+  display: inline-block; padding: .05em .5em; border-radius: 999px;
+  font-size: .78em; font-weight: 600; border: 1px solid transparent; white-space: nowrap;
+}
+.badge.todo { color: var(--todo); background: var(--todo-bg); border-color: currentColor; }
+.badge.fw { color: var(--fw); background: color-mix(in srgb, var(--fw) 14%, transparent); border-color: currentColor; }
+
+ul, ol { padding-left: 1.6rem; }
+li { margin: .3rem 0; }
+hr { border: none; border-top: 1px solid var(--border); margin: 2.2rem 0; }
+
+@media (max-width: 1000px) {
+  .layout { flex-direction: column; gap: 0; }
+  .toc { position: static; width: auto; flex: none; max-height: none;
+         border-right: none; border-bottom: 1px solid var(--border); padding: 1.25rem 0; }
+  main { padding-top: 1rem; }
+}
+@media print {
+  .toc { display: none; }
+  body { font-size: 11pt; }
+  h2, h3 { break-after: avoid; }
+  table, pre, blockquote { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="目录">
+<h2>目录</h2>
+<ol><li><a class="lv1" href="#src-analyze-src-optimizer-src-portal-src-execution-模块函数总结-lab-3"><code>src/analyze</code> / <code>src/optimizer</code> / <code>src/portal</code> / <code>src/execution</code> 模块函数总结（Lab 3）</a><ol><li><a class="lv2" href="#一-模块总览">一、模块总览</a><ol><li><a class="lv3" href="#1-1-文件清单">1.1 文件清单</a></li></ol><ol><li><a class="lv3" href="#1-2-数据流与调用关系">1.2 数据流与调用关系</a></li></ol><ol><li><a class="lv3" href="#1-3-贯穿四层的数据结构-定义在-src-common-common-h-src-system-sm_meta-h">1.3 贯穿四层的数据结构（定义在 <code>src/common/common.h</code>、<code>src/system/sm_meta.h</code>）</a></li></ol></li></ol><ol><li><a class="lv2" href="#二-src-analyze">二、<code>src/analyze</code></a><ol><li><a class="lv3" href="#2-1-struct-analyzedquery-框架">2.1 <code>struct AnalyzedQuery</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-2-class-analyzer-框架">2.2 <code>class Analyzer</code> [框架]</a></li></ol></li></ol><ol><li><a class="lv2" href="#三-src-optimizer">三、<code>src/optimizer</code></a><ol><li><a class="lv3" href="#3-1-enum-class-plantag-plan-h-18-框架">3.1 <code>enum class PlanTag</code>（<code>plan.h:18</code>）[框架]</a></li></ol><ol><li><a class="lv3" href="#3-2-class-plan-及其子类-plan-h-框架">3.2 <code>class Plan</code> 及其子类（<code>plan.h</code>）[框架]</a></li></ol><ol><li><a class="lv3" href="#3-3-class-planner-planner-h-planner-cpp-框架-部分-todo">3.3 <code>class Planner</code>（<code>planner.h</code> / <code>planner.cpp</code>）[框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#3-4-class-optimizer-optimizer-h-框架">3.4 <code>class Optimizer</code>（<code>optimizer.h</code>）[框架]</a></li></ol></li></ol><ol><li><a class="lv2" href="#四-src-portal">四、<code>src/portal</code></a><ol><li><a class="lv3" href="#4-1-enum-class-portaltype-portal-h-24-框架">4.1 <code>enum class PortalType</code>（<code>portal.h:24</code>）[框架]</a></li></ol><ol><li><a class="lv3" href="#4-2-struct-portalstmt-portal-h-32-框架">4.2 <code>struct PortalStmt</code>（<code>portal.h:32</code>）[框架]</a></li></ol><ol><li><a class="lv3" href="#4-3-class-portal-portal-h-53-portal-cpp-框架">4.3 <code>class Portal</code>（<code>portal.h:53</code> / <code>portal.cpp</code>）[框架]</a></li></ol></li></ol><ol><li><a class="lv2" href="#五-src-execution">五、<code>src/execution</code></a><ol><li><a class="lv3" href="#5-1-class-abstractexecutor-executor_abstract-h-框架">5.1 <code>class AbstractExecutor</code>（<code>executor_abstract.h</code>）[框架]</a></li></ol><ol><li><a class="lv3" href="#5-2-class-seqscanexecutor-executor_seq_scan-h-部分框架-部分-todo">5.2 <code>class SeqScanExecutor</code>（<code>executor_seq_scan.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-3-class-indexscanexecutor-executor_index_scan-h-部分框架-部分-todo">5.3 <code>class IndexScanExecutor</code>（<code>executor_index_scan.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-4-class-projectionexecutor-executor_projection-h-部分框架-部分-todo">5.4 <code>class ProjectionExecutor</code>（<code>executor_projection.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-5-class-sortexecutor-execution_sort-h-部分框架-部分-todo">5.5 <code>class SortExecutor</code>（<code>execution_sort.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-6-class-nestedloopjoinexecutor-executor_nestedloop_join-h-部分框架-部分-todo">5.6 <code>class NestedLoopJoinExecutor</code>（<code>executor_nestedloop_join.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-7-class-mergejoinexecutor-executor_merge_join-h-部分框架-部分-todo">5.7 <code>class MergeJoinExecutor</code>（<code>executor_merge_join.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-8-class-insertexecutor-executor_insert-h-框架">5.8 <code>class InsertExecutor</code>（<code>executor_insert.h</code>）[框架]</a></li></ol><ol><li><a class="lv3" href="#5-9-class-deleteexecutor-executor_delete-h-部分框架-部分-todo">5.9 <code>class DeleteExecutor</code>（<code>executor_delete.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-10-class-updateexecutor-executor_update-h-部分框架-部分-todo">5.10 <code>class UpdateExecutor</code>（<code>executor_update.h</code>）[部分框架 / 部分 Todo]</a></li></ol><ol><li><a class="lv3" href="#5-11-class-qlmanager-execution_manager-h-execution_manager-cpp-框架">5.11 <code>class QlManager</code>（<code>execution_manager.h</code> / <code>execution_manager.cpp</code>）[框架]</a></li></ol></li></ol><ol><li><a class="lv2" href="#六-待实现清单-todo-汇总">六、待实现清单（<code>[Todo]</code> 汇总）</a><ol><li><a class="lv3" href="#6-1-按文件统计">6.1 按文件统计</a></li></ol><ol><li><a class="lv3" href="#6-2-必须自行补写-但框架未声明的重写项">6.2 必须自行补写、但框架未声明的重写项</a></li></ol><ol><li><a class="lv3" href="#6-3-归属实验要求">6.3 归属实验要求</a></li></ol></li></ol><ol><li><a class="lv2" href="#七-阅读与实现提示">七、阅读与实现提示</a></li></ol></li></ol>
+</nav>
+<main>
+<h1 id="src-analyze-src-optimizer-src-portal-src-execution-模块函数总结-lab-3"><code>src/analyze</code> / <code>src/optimizer</code> / <code>src/portal</code> / <code>src/execution</code> 模块函数总结（Lab 3）</h1>
+<blockquote>
+<p>覆盖 Lab 3 涉及的 4 组目录，共 <strong>21 个文件</strong>（17 个头文件 + 4 个源文件），约 <strong>2334 行</strong>。
+标注 <span class="badge todo">[Todo]</span> 的条目表示当前仍是实验骨架、等待学生实现；标注 <span class="badge fw">[框架]</span> 的条目表示框架已经实现，可直接调用。
+评分口径对应 <a href="RUCBase-Lab3%5B%E6%9F%A5%E8%AF%A2%E6%89%A7%E8%A1%8C%5D.md">Lab 3：查询执行</a>：实验一（元数据与 DDL，20 分）在 <code>src/system/</code>，不在本文范围；实验二（DML，60 分）与实验三（排序归并连接，20 分）落在本文范围内。</p>
+</blockquote>
+<h2 id="一-模块总览">一、模块总览</h2>
+<h3 id="1-1-文件清单">1.1 文件清单</h3>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>行数</th>
+<th>主要职责</th>
+<th>核心类型</th>
+<th>函数数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>analyze/analyzed_query.h</code></td>
+<td>45</td>
+<td>语义分析后的查询中间结果</td>
+<td><code>AnalyzedQuery</code></td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>analyze/analyzer.h</code></td>
+<td>47</td>
+<td>表/列绑定、谓词展平、类型检查</td>
+<td><code>Analyzer</code></td>
+<td>15</td>
+</tr>
+<tr>
+<td><code>analyze/analyzer.cpp</code></td>
+<td>487</td>
+<td>上述 14 个函数的实现</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>optimizer/plan.h</code></td>
+<td>213</td>
+<td>逻辑执行计划的类型体系</td>
+<td><code>Plan</code> 及 11 个子类</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>optimizer/planner.h</code></td>
+<td>81</td>
+<td>查询对象 → 查询计划</td>
+<td><code>Planner</code></td>
+<td>18</td>
+</tr>
+<tr>
+<td><code>optimizer/planner.cpp</code></td>
+<td>336</td>
+<td>上述函数的实现</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>optimizer/optimizer.h</code></td>
+<td>60</td>
+<td>语句类别 → 计划入口</td>
+<td><code>Optimizer</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>portal/portal.h</code></td>
+<td>67</td>
+<td>计划 → 执行器树的转换</td>
+<td><code>Portal</code>、<code>PortalStmt</code></td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>portal/portal.cpp</code></td>
+<td>123</td>
+<td>上述函数的实现 + <code>collect_rids</code></td>
+<td>—</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>execution/executor_abstract.h</code></td>
+<td>62</td>
+<td>执行器统一接口（火山模型）</td>
+<td><code>AbstractExecutor</code></td>
+<td>11</td>
+</tr>
+<tr>
+<td><code>execution/executor_seq_scan.h</code></td>
+<td>79</td>
+<td>顺序扫描算子</td>
+<td><code>SeqScanExecutor</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>execution/executor_index_scan.h</code></td>
+<td>89</td>
+<td>索引扫描算子</td>
+<td><code>IndexScanExecutor</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>execution/executor_projection.h</code></td>
+<td>49</td>
+<td>投影算子</td>
+<td><code>ProjectionExecutor</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>execution/execution_sort.h</code></td>
+<td>46</td>
+<td>排序算子（ORDER BY / 归并连接输入）</td>
+<td><code>SortExecutor</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>execution/executor_nestedloop_join.h</code></td>
+<td>53</td>
+<td>嵌套循环连接算子</td>
+<td><code>NestedLoopJoinExecutor</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>execution/executor_merge_join.h</code></td>
+<td>75</td>
+<td>排序归并连接算子</td>
+<td><code>MergeJoinExecutor</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>execution/executor_insert.h</code></td>
+<td>90</td>
+<td>插入算子（框架已完整实现）</td>
+<td><code>InsertExecutor</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>execution/executor_delete.h</code></td>
+<td>51</td>
+<td>删除算子</td>
+<td><code>DeleteExecutor</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>execution/executor_update.h</code></td>
+<td>55</td>
+<td>更新算子</td>
+<td><code>UpdateExecutor</code></td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>execution/execution_manager.h</code></td>
+<td>40</td>
+<td>执行层入口分发</td>
+<td><code>QlManager</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>execution/execution_manager.cpp</code></td>
+<td>186</td>
+<td>上述函数的实现 + <code>help_info</code></td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h3 id="1-2-数据流与调用关系">1.2 数据流与调用关系</h3>
+<pre><code>SQL 文本
+   │  parser（框架）
+   ▼
+ast::Statement ──analyze──► AnalyzedQuery ──plan_query──► Plan ──convert_plan_executor──► AbstractExecutor 树
+                                     │                         │                                  │
+                                     │                         │                    begin/next_tuple/next/is_end
+                                     │                         │                                  ▼
+                                     │                         └── 归属 / 生成         RmRecord → WireResult
+                                     ▼
+                        bound_cols / bound_conds / bound_tables / bound_values
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>入口</th>
+<th>产出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语义分析</td>
+<td><code>Analyzer::analyze()</code></td>
+<td><code>AnalyzedQuery</code>：已绑定的列、条件、值</td>
+</tr>
+<tr>
+<td>计划生成</td>
+<td><code>Optimizer::plan_query()</code> / <code>Planner::do_planner()</code></td>
+<td><code>Plan</code> 树（<code>ScanPlan</code>/<code>JoinPlan</code>/<code>SortPlan</code>/<code>ProjectionPlan</code>/…）</td>
+</tr>
+<tr>
+<td>算子构建</td>
+<td><code>Portal::convert_plan_executor()</code></td>
+<td><code>AbstractExecutor</code> 树</td>
+</tr>
+<tr>
+<td>执行</td>
+<td><code>QlManager::select_from()</code> / <code>run_dml()</code> / <code>run_mutli_query()</code></td>
+<td>结果写进 <code>Context::result()</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>关键约束：<strong>计划与执行器是两套独立的类型体系</strong>。<code>Portal::start()</code> 在计划仍被 <code>PortalStmt</code> 持有时就递归构造执行器树，因此构造器可以安全读取计划节点的成员（如 <code>ScanPlan::cols_</code>、<code>JoinPlan::conds_</code>）。</p>
+</blockquote>
+<h3 id="1-3-贯穿四层的数据结构-定义在-src-common-common-h-src-system-sm_meta-h">1.3 贯穿四层的数据结构（定义在 <code>src/common/common.h</code>、<code>src/system/sm_meta.h</code>）</h3>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>定义位置</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TabCol</code></td>
+<td><code>common/common.h:16</code></td>
+<td><code>(tab_name, col_name)</code> 二元组，列的限定名</td>
+</tr>
+<tr>
+<td><code>Value</code></td>
+<td><code>common/common.h:25</code></td>
+<td>带类型的字面量；<code>raw</code> 是按列长度预编码的定长缓冲</td>
+</tr>
+<tr>
+<td><code>CompOp</code></td>
+<td><code>common/common.h:69</code></td>
+<td><code>OP_EQ / OP_NE / OP_LT / OP_GT / OP_LE / OP_GE</code></td>
+</tr>
+<tr>
+<td><code>Condition</code></td>
+<td><code>common/common.h:71</code></td>
+<td>一个比较条件：左列 + 算子 + 右值或右列</td>
+</tr>
+<tr>
+<td><code>SetClause</code></td>
+<td><code>common/common.h:79</code></td>
+<td>UPDATE 的 <code>列 = 值</code></td>
+</tr>
+<tr>
+<td><code>ColMeta</code></td>
+<td><code>system/sm_meta.h:17</code></td>
+<td>列元数据：<code>name / type / len / offset / index</code></td>
+</tr>
+<tr>
+<td><code>IndexMeta</code></td>
+<td><code>system/sm_meta.h:32</code></td>
+<td>索引元数据：<code>cols / col_tot_len / unique</code>，可 <code>make_key()</code> 生成索引键</td>
+</tr>
+<tr>
+<td><code>TabMeta</code></td>
+<td><code>system/sm_meta.h:72</code></td>
+<td>表元数据：<code>cols / indexes</code>，提供 <code>get_col()</code>、<code>get_index_meta()</code></td>
+</tr>
+<tr>
+<td><code>Rid</code></td>
+<td><code>record/rm_defs.h</code></td>
+<td>记录位置 <code>(page_no, slot_no)</code>，扫描类算子的输出坐标</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><code>Value::init_raw(len)</code> 会按列的物理长度把字面量编码成定长字节（字符串补 <code>\0</code>）。Analyzer 已经调用过一次，Insert/Update 算子里只需要 <code>memcpy</code> 到记录缓冲。</p>
+</blockquote>
+<hr />
+<h2 id="二-src-analyze">二、<code>src/analyze</code></h2>
+<h3 id="2-1-struct-analyzedquery-框架">2.1 <code>struct AnalyzedQuery</code> [框架]</h3>
+<p>语义分析产物。<code>bound_statement</code> 保留只读原始 AST 供语句分派与 DDL 载荷使用，DML 的绑定结果全部放在其余字段。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>类型</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bound_statement</code></td>
+<td><code>shared_ptr&lt;const ast::Statement&gt;</code></td>
+<td>只读原始 AST</td>
+</tr>
+<tr>
+<td><code>bound_target_table</code></td>
+<td><code>std::string</code></td>
+<td>INSERT/UPDATE/DELETE 的目标表</td>
+</tr>
+<tr>
+<td><code>bound_conds</code></td>
+<td><code>std::vector&lt;Condition&gt;</code></td>
+<td>已完成列绑定与类型检查的 WHERE 条件</td>
+</tr>
+<tr>
+<td><code>bound_cols</code></td>
+<td><code>std::vector&lt;TabCol&gt;</code></td>
+<td>SELECT 的投影列（<code>*</code> 已展开）</td>
+</tr>
+<tr>
+<td><code>bound_tables</code></td>
+<td><code>std::vector&lt;std::string&gt;</code></td>
+<td>FROM 表名，保持源码从左到右顺序</td>
+</tr>
+<tr>
+<td><code>bound_order_col</code></td>
+<td><code>std::optional&lt;TabCol&gt;</code></td>
+<td>ORDER BY 列；空表示无排序</td>
+</tr>
+<tr>
+<td><code>bound_order_desc</code></td>
+<td><code>bool</code></td>
+<td>ORDER BY 是否降序</td>
+</tr>
+<tr>
+<td><code>bound_set_clauses</code></td>
+<td><code>std::vector&lt;SetClause&gt;</code></td>
+<td>UPDATE 的 SET 子句，目标列与右值均已绑定</td>
+</tr>
+<tr>
+<td><code>bound_values</code></td>
+<td><code>std::vector&lt;Value&gt;</code></td>
+<td>INSERT 的值列表，已按目标列长度编码</td>
+</tr>
+<tr>
+<td><code>bound_knob_name</code> / <code>bound_knob_value</code></td>
+<td><code>std::string</code> / <code>bool</code></td>
+<td><code>SET</code> 语句的设置项名（小写）与布尔取值</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit AnalyzedQuery(std::shared_ptr&lt;const ast::Statement&gt; statement)</code></td>
+<td>构造函数；只初始化 <code>bound_statement</code>，其余字段取默认值</td>
+</tr>
+</tbody>
+</table>
+<h3 id="2-2-class-analyzer-框架">2.2 <code>class Analyzer</code> [框架]</h3>
+<p><strong>成员</strong>：<code>sm_manager_</code>（非拥有指针），用于查表元数据。</p>
+<p><strong>函数清单</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit Analyzer(SmManager* sm_manager)</code></td>
+<td>框架</td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>std::shared_ptr&lt;AnalyzedQuery&gt; analyze(const std::shared_ptr&lt;ast::Statement&gt;&amp; statement)</code></td>
+<td>框架</td>
+<td>按 AST 根节点分派；空指针抛 <code>InternalError</code>。DDL 与辅助语句（Help/Show/Txn*/Create*/Drop*/DescTable）不做列绑定，直接返回只含 AST 的结果</td>
+</tr>
+<tr>
+<td><code>void analyze_select(const ast::SelectStmt&amp;, AnalyzedQuery&amp;) const</code></td>
+<td>框架</td>
+<td>①展开 FROM 为表名列表 → ②收集可见列 → ③绑定投影（支持列、<code>*</code>、<code>table.*</code>）→ ④处理 ORDER BY（仅单列、仅列表达式）→ ⑤展平并检查 WHERE。GROUP BY / HAVING / LIMIT / 表别名 / 外连接 / 派生表 / JOIN ON / 多列 ORDER BY 显式抛 <code>NotImplementedError</code></td>
+</tr>
+<tr>
+<td><code>void analyze_update(const ast::UpdateStmt&amp;, AnalyzedQuery&amp;) const</code></td>
+<td>框架</td>
+<td>绑定目标表与 SET 子句：左值必须是目标表列，右值只接受字面量；类型不一致抛 <code>IncompatibleTypeError</code>；按目标列长度 <code>init_raw()</code> 预编码；WHERE 走同一套条件展平</td>
+</tr>
+<tr>
+<td><code>void analyze_delete(const ast::DeleteStmt&amp;, AnalyzedQuery&amp;) const</code></td>
+<td>框架</td>
+<td>确认目标表存在，把 WHERE 绑定到该表的列空间</td>
+</tr>
+<tr>
+<td><code>void analyze_insert(const ast::InsertStmt&amp;, AnalyzedQuery&amp;) const</code></td>
+<td>框架</td>
+<td>值个数必须等于表列数（否则 <code>InvalidValueCountError</code>）；逐值做类型检查并 <code>init_raw()</code> 预编码</td>
+</tr>
+<tr>
+<td><code>static void analyze_set_knob(const ast::SetKnobStmt&amp;, AnalyzedQuery&amp;)</code></td>
+<td>框架</td>
+<td>校验设置项名与取值（均不区分大小写）；未知设置项或取值非 true/false 抛 <code>InvalidKnobError</code></td>
+</tr>
+<tr>
+<td><code>static std::vector&lt;std::string&gt; get_table_names(const std::shared_ptr&lt;ast::FromNode&gt;&amp;)</code></td>
+<td>框架</td>
+<td>递归 FROM 树，按源码从左到右收集表名；别名与派生表抛 <code>NotImplementedError</code></td>
+</tr>
+<tr>
+<td><code>static TabCol check_column(const std::vector&lt;ColMeta&gt;&amp; all_cols, TabCol target)</code></td>
+<td>框架</td>
+<td>已限定列：表名+列名必须命中可见范围；未限定列：在可见列中唯一匹配，否则抛 <code>AmbiguousColumnError</code> / <code>ColumnNotFoundError</code></td>
+</tr>
+<tr>
+<td><code>std::vector&lt;ColMeta&gt; get_all_cols(const std::vector&lt;std::string&gt;&amp; tab_names) const</code></td>
+<td>框架</td>
+<td>按 FROM 顺序收集列元数据；<code>get_table()</code> 顺带完成表存在性校验</td>
+</tr>
+<tr>
+<td><code>static void get_clause(const std::shared_ptr&lt;ast::Expr&gt;&amp;, std::vector&lt;Condition&gt;&amp;)</code></td>
+<td>框架</td>
+<td>清空并填充条件列表；谓词为空时结果为空（下游按“无过滤”处理）</td>
+</tr>
+<tr>
+<td><code>static void append_clause(const std::shared_ptr&lt;ast::Expr&gt;&amp;, std::vector&lt;Condition&gt;&amp;)</code></td>
+<td>框架</td>
+<td>展平谓词树：AND 递归展开；OR / NOT 抛 <code>NotImplementedError</code>；比较谓词生成一条 <code>Condition</code>（右操作数可以是字面量或列）</td>
+</tr>
+<tr>
+<td><code>void check_clause(const std::vector&lt;ColMeta&gt;&amp;, std::vector&lt;Condition&gt;&amp;) const</code></td>
+<td>框架</td>
+<td>先绑定两侧列，再比较两侧类型是否一致（不做隐式转换），最后按左侧列长度编码字面量</td>
+</tr>
+<tr>
+<td><code>static Value convert_ast_value(const ast::Value&amp;)</code></td>
+<td>框架</td>
+<td>AST 字面量 → <code>Value</code>；非字面量节点抛 <code>InternalError</code></td>
+</tr>
+<tr>
+<td><code>static CompOp convert_ast_comp_op(ast::CompOp)</code></td>
+<td>框架</td>
+<td>AST 比较符 → <code>CompOp</code>；未知算子抛 <code>InternalError</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="三-src-optimizer">三、<code>src/optimizer</code></h2>
+<h3 id="3-1-enum-class-plantag-plan-h-18-框架">3.1 <code>enum class PlanTag</code>（<code>plan.h:18</code>）[框架]</h3>
+<p>计划节点标签，共 24 个取值（<code>T_Invalid</code> 为无效哨兵）。分四类：</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>辅助语句</td>
+<td><code>T_Help</code>、<code>T_ShowDatabase</code>、<code>T_ShowTable</code>、<code>T_DescTable</code>、<code>T_SetKnob</code></td>
+</tr>
+<tr>
+<td>DDL / DML</td>
+<td><code>T_CreateTable</code>、<code>T_DropTable</code>、<code>T_CreateIndex</code>、<code>T_DropIndex</code>、<code>T_Insert</code>、<code>T_Update</code>、<code>T_Delete</code></td>
+</tr>
+<tr>
+<td>事务控制</td>
+<td><code>T_Transaction_begin</code>、<code>T_Transaction_commit</code>、<code>T_Transaction_abort</code>、<code>T_Transaction_rollback</code></td>
+</tr>
+<tr>
+<td>执行算子</td>
+<td><code>T_select</code>、<code>T_SeqScan</code>、<code>T_IndexScan</code>、<code>T_NestLoop</code>、<code>T_SortMerge</code>、<code>T_Sort</code>、<code>T_Projection</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="3-2-class-plan-及其子类-plan-h-框架">3.2 <code>class Plan</code> 及其子类（<code>plan.h</code>）[框架]</h3>
+<p>所有计划节点的公共基类，只有 <code>tag</code> 一个字段。</p>
+<table>
+<thead>
+<tr>
+<th>类</th>
+<th>关键成员</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Plan</code></td>
+<td><code>PlanTag tag</code></td>
+<td>多态基类；<code>explicit Plan(PlanTag)</code> + 虚析构</td>
+</tr>
+<tr>
+<td><code>ScanPlan</code></td>
+<td><code>tab_name_</code>、<code>cols_</code>、<code>conds_</code>、<code>len_</code>、<code>fed_conds_</code>、<code>index_col_names_</code></td>
+<td>扫描计划。构造时从 <code>SmManager</code> 取表元数据填 <code>cols_</code>/<code>len_</code>；<code>tag</code> 为 <code>T_SeqScan</code> 或 <code>T_IndexScan</code>，后者用 <code>index_col_names_</code> 指明走哪个索引</td>
+</tr>
+<tr>
+<td><code>JoinPlan</code></td>
+<td><code>left_</code>、<code>right_</code>、<code>conds_</code>、<code>type</code></td>
+<td>两个子计划的内连接。<code>conds_</code> 中每个列-列条件的 <code>lhs_col</code> 来自左子树、<code>rhs_col</code> 来自右子树；<code>tag</code> 为 <code>T_NestLoop</code> 或 <code>T_SortMerge</code>，后者 <code>conds_[0]</code> 是归并键</td>
+</tr>
+<tr>
+<td><code>ProjectionPlan</code></td>
+<td><code>subplan_</code>、<code>sel_cols_</code></td>
+<td>投影计划</td>
+</tr>
+<tr>
+<td><code>SortPlan</code></td>
+<td><code>subplan_</code>、<code>sel_col_</code>、<code>is_desc_</code></td>
+<td>排序计划；用于 ORDER BY 与归并连接的输入</td>
+</tr>
+<tr>
+<td><code>SelectPlan</code></td>
+<td><code>projection_</code></td>
+<td>SELECT 顶层计划，固定 <code>T_select</code></td>
+</tr>
+<tr>
+<td><code>InsertPlan</code></td>
+<td><code>table_</code>、<code>values_</code></td>
+<td>插入计划</td>
+</tr>
+<tr>
+<td><code>DeletePlan</code></td>
+<td><code>scan_</code>、<code>table_</code>、<code>conds_</code></td>
+<td>删除计划，<code>scan_</code> 是定位待删行的扫描子计划</td>
+</tr>
+<tr>
+<td><code>UpdatePlan</code></td>
+<td><code>scan_</code>、<code>table_</code>、<code>conds_</code>、<code>set_clauses_</code></td>
+<td>更新计划</td>
+</tr>
+<tr>
+<td><code>DDLPlan</code></td>
+<td><code>tab_name_</code>、<code>tab_col_names_</code>、<code>cols_</code>、<code>unique_</code></td>
+<td>DDL 计划；<code>unique_</code> 区分 <code>CREATE INDEX</code> 与 <code>CREATE UNIQUE INDEX</code></td>
+</tr>
+<tr>
+<td><code>OtherPlan</code></td>
+<td><code>tab_name_</code></td>
+<td>辅助语句计划（help/show/desc/事务控制）</td>
+</tr>
+<tr>
+<td><code>SetKnobPlan</code></td>
+<td><code>knob_</code>、<code>value_</code></td>
+<td><code>SET name = value</code> 计划，继承 <code>OtherPlan</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>每个子类都只有一个构造函数，构造时把 <code>tag</code> 传给 <code>Plan</code>。<code>Plan</code> 家族没有虚函数除析构外，因此 <code>Portal</code> 用 <code>dynamic_cast</code> 分派。</p>
+</blockquote>
+<h3 id="3-3-class-planner-planner-h-planner-cpp-框架-部分-todo">3.3 <code>class Planner</code>（<code>planner.h</code> / <code>planner.cpp</code>）[框架 / 部分 Todo]</h3>
+<p><strong>成员</strong>：<code>sm_manager_</code>（非拥有指针）、<code>enable_sortmerge_</code>（<code>std::atomic&lt;bool&gt;</code>，服务端全局开关）、私有枚举 <code>ConditionCoverage { None, Lhs, Rhs, Both }</code>。</p>
+<p><strong>函数清单</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit Planner(SmManager*)</code></td>
+<td>框架</td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; do_planner(std::shared_ptr&lt;AnalyzedQuery&gt;, Context*)</code></td>
+<td>框架</td>
+<td>按语句类别生成计划：DDL → <code>DDLPlan</code>，INSERT → <code>InsertPlan</code>，DELETE/UPDATE → 先 <code>make_scan_plan()</code> 再包 <code>DeletePlan</code>/<code>UpdatePlan</code>，SELECT → <code>plan_select()</code></td>
+</tr>
+<tr>
+<td><code>void set_enable_sortmerge(bool) noexcept</code></td>
+<td>框架</td>
+<td>设置归并连接开关（<code>SET enable_sortmerge</code>）</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] bool enable_sortmerge() const noexcept</code></td>
+<td>框架</td>
+<td>读取开关；默认关闭，即全部使用嵌套循环连接</td>
+</tr>
+<tr>
+<td><code>std::shared_ptr&lt;AnalyzedQuery&gt; logical_optimization(std::shared_ptr&lt;AnalyzedQuery&gt;, Context*)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>逻辑优化：改写查询结构。当前原样返回 <code>query</code>，源码中留有 <code>TODO 实现逻辑优化规则</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; physical_optimization(const AnalyzedQuery&amp;, Context*)</code></td>
+<td>框架</td>
+<td>物理优化：<code>build_from_plan()</code> 建树 → <code>choose_join_algorithm()</code> 选连接算法 → 若有 ORDER BY 则在最外层套 <code>SortPlan</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;SelectPlan&gt; plan_select(std::shared_ptr&lt;AnalyzedQuery&gt;, Context*)</code></td>
+<td>框架</td>
+<td>逻辑优化 + 物理优化 + 最外层套 <code>ProjectionPlan</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; build_from_plan(const AnalyzedQuery&amp;)</code></td>
+<td>框架</td>
+<td>把 FROM 的每张表做成扫描计划；谓词下推：<code>take_table_conditions()</code> 把单表条件取走，剩余的列-列条件成为连接条件。单表直接返回扫描计划，多表走 <code>build_join_tree()</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; build_join_tree(const std::vector&lt;std::string&gt;&amp;, std::vector&lt;std::unique_ptr&lt;Plan&gt;&gt;, std::vector&lt;Condition&gt;)</code></td>
+<td>框架</td>
+<td>构建左深连接树：以第一个连接条件连接两表，随后逐个把新表或剩余条件挂到已有树上；<code>attach_join_condition()</code> 尝试把条件下推到已有子树</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; make_scan_plan(const std::string&amp; table, std::vector&lt;Condition&gt; conds) const</code></td>
+<td>框架</td>
+<td>决定用索引扫描还是顺序扫描：有可用索引 → <code>T_IndexScan</code>，否则 <code>T_SeqScan</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; choose_join_algorithm(std::unique_ptr&lt;Plan&gt;) const</code></td>
+<td>框架</td>
+<td>递归下降连接树；开关打开且连接条件含列-列等值时，把该条件 <code>rotate</code> 到 <code>conds_</code> 首位作归并键，<code>tag</code> 改为 <code>T_SortMerge</code>，并在左右孩子各套一个升序 <code>SortPlan</code></td>
+</tr>
+<tr>
+<td><code>bool choose_index(const std::string&amp; table, const std::vector&lt;Condition&gt;&amp;, std::vector&lt;std::string&gt;&amp;) const</code></td>
+<td>框架</td>
+<td>选取“所有列都存在等值条件”的最宽索引；返回是否命中</td>
+</tr>
+<tr>
+<td><code>static std::vector&lt;Condition&gt; take_table_conditions(std::vector&lt;Condition&gt;&amp;, const std::string&amp; table)</code></td>
+<td>框架</td>
+<td>从条件列表中摘出属于该表的单表条件（列-值 与 同表列-列）并从原列表移除</td>
+</tr>
+<tr>
+<td><code>static std::size_t table_index(const std::vector&lt;std::string&gt;&amp;, const std::string&amp;)</code></td>
+<td>框架</td>
+<td>表名 → 下标；未知表抛 <code>InternalError</code></td>
+</tr>
+<tr>
+<td><code>static std::unique_ptr&lt;Plan&gt; take_scan_plan(std::size_t, std::vector&lt;bool&gt;&amp;, std::vector&lt;std::unique_ptr&lt;Plan&gt;&gt;&amp;)</code></td>
+<td>框架</td>
+<td>取走并标记一个已使用的扫描计划；状态异常抛 <code>InternalError</code></td>
+</tr>
+<tr>
+<td><code>static ConditionCoverage attach_join_condition(Condition&amp;, Plan&amp;)</code></td>
+<td>框架</td>
+<td>尝试把连接条件下推到计划树；必要时交换左右并反转比较符（<code>reverse_comparison</code>），使 <code>lhs</code> 来自左子树</td>
+</tr>
+<tr>
+<td><code>static CompOp reverse_comparison(CompOp)</code></td>
+<td>框架</td>
+<td>比较符取反：<code>LT↔GT</code>、<code>LE↔GE</code>、<code>EQ/NE</code> 不变</td>
+</tr>
+<tr>
+<td><code>static ColType interpret_type(ast::DataType)</code></td>
+<td>框架</td>
+<td>AST 类型 → <code>ColType</code>；未知类型抛 <code>InternalError</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="3-4-class-optimizer-optimizer-h-框架">3.4 <code>class Optimizer</code>（<code>optimizer.h</code>）[框架]</h3>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Optimizer(SmManager*, Planner*)</code></td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;Plan&gt; plan_query(const std::shared_ptr&lt;AnalyzedQuery&gt;&amp;, Context*) const</code></td>
+<td>语句类别 → 计划：辅助语句直接构造 <code>OtherPlan</code>/<code>SetKnobPlan</code>；DDL 与 DML 交给 <code>planner_-&gt;do_planner()</code>；未知类别抛 <code>InternalError</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="四-src-portal">四、<code>src/portal</code></h2>
+<h3 id="4-1-enum-class-portaltype-portal-h-24-框架">4.1 <code>enum class PortalType</code>（<code>portal.h:24</code>）[框架]</h3>
+<p><code>Select</code>（执行器树 + 投影列）、<code>Dml</code>（执行器树）、<code>Ddl</code>（只有计划）、<code>Utility</code>（只有计划）。</p>
+<h3 id="4-2-struct-portalstmt-portal-h-32-框架">4.2 <code>struct PortalStmt</code>（<code>portal.h:32</code>）[框架]</h3>
+<p>Portal 为执行阶段准备的一条语句，持有计划与执行器的所有权（禁止拷贝）。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>语句类别</td>
+</tr>
+<tr>
+<td><code>sel_cols</code></td>
+<td>SELECT 的投影列（用于结果列名）</td>
+</tr>
+<tr>
+<td><code>root</code></td>
+<td>执行器树根；DDL / Utility 为空</td>
+</tr>
+<tr>
+<td><code>plan</code></td>
+<td>计划根；执行期间始终有效</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PortalStmt(PortalType, std::vector&lt;TabCol&gt;, std::unique_ptr&lt;AbstractExecutor&gt;, std::unique_ptr&lt;Plan&gt;)</code></td>
+<td>构造函数，四个成员按值 move 进来</td>
+</tr>
+<tr>
+<td><code>~PortalStmt()</code></td>
+<td>默认析构</td>
+</tr>
+<tr>
+<td>拷贝构造 / 拷贝赋值</td>
+<td>被 <code>delete</code>，因为持有 <code>unique_ptr</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="4-3-class-portal-portal-h-53-portal-cpp-框架">4.3 <code>class Portal</code>（<code>portal.h:53</code> / <code>portal.cpp</code>）[框架]</h3>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit Portal(SmManager*)</code></td>
+<td>构造函数；不拥有数据库组件</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;PortalStmt&gt; start(std::unique_ptr&lt;Plan&gt; plan, Context*)</code></td>
+<td>计划 → <code>PortalStmt</code>：<code>OtherPlan</code> → Utility，<code>DDLPlan</code> → Ddl，<code>SelectPlan</code> → 构造执行器树后转 Select，<code>UpdatePlan</code>/<code>DeletePlan</code> → 先执行扫描收集 <code>Rid</code> 列表再构造对应算子，<code>InsertPlan</code> → 构造 <code>InsertExecutor</code>；未知类型抛 <code>InternalError</code></td>
+</tr>
+<tr>
+<td><code>void run(std::unique_ptr&lt;PortalStmt&gt;, QlManager*, txn_id_t*, Context*)</code></td>
+<td>按 <code>PortalStmt::type</code> 分发到 <code>select_from</code> / <code>run_dml</code> / <code>run_mutli_query</code> / <code>run_cmd_utility</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;AbstractExecutor&gt; convert_plan_executor(Plan&amp;, Context*)</code></td>
+<td>递归构建执行器树：<code>ProjectionPlan</code>→<code>ProjectionExecutor</code>；<code>ScanPlan</code>→<code>SeqScanExecutor</code> 或 <code>IndexScanExecutor</code>；<code>JoinPlan</code>→<code>MergeJoinExecutor</code>（<code>T_SortMerge</code>）或 <code>NestedLoopJoinExecutor</code>；<code>SortPlan</code>→<code>SortExecutor</code>；其他抛 <code>NotImplementedError</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>文件内自由函数</strong>（<code>portal.cpp:26</code>，匿名命名空间）</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std::vector&lt;Rid&gt; collect_rids(AbstractExecutor* scan)</code></td>
+<td>完整扫描一遍扫描算子，收集所有命中的 <code>Rid</code>。UPDATE/DELETE 的执行器拿到的是“待改/待删行”的位置列表</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><code>collect_rids</code> 只在构造 <code>UpdateExecutor</code>/<code>DeleteExecutor</code> 时调用一次，因此这两个算子不需要在执行时再扫描。</p>
+</blockquote>
+<hr />
+<h2 id="五-src-execution">五、<code>src/execution</code></h2>
+<h3 id="5-1-class-abstractexecutor-executor_abstract-h-框架">5.1 <code>class AbstractExecutor</code>（<code>executor_abstract.h</code>）[框架]</h3>
+<p>火山模型（Volcano）的算子基类：所有算子都实现“取下一条元组”的迭代接口。</p>
+<p><strong>成员</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>abstract_rid_</code></td>
+<td>供 <code>rid()</code> 返回的占位 <code>Rid</code>；不持有真实记录位置的算子（投影、连接、排序）返回它</td>
+</tr>
+<tr>
+<td><code>context_</code></td>
+<td>当前请求上下文，提供事务、日志管理器</td>
+</tr>
+</tbody>
+</table>
+<p><strong>函数清单</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>virtual ~AbstractExecutor() = default</code></td>
+<td>框架</td>
+<td>虚析构</td>
+</tr>
+<tr>
+<td><code>virtual size_t tuple_len() const</code></td>
+<td>框架（抛异常）</td>
+<td>一条记录的字节长度；基类抛 <code>NotImplementedError</code>，<strong>每个输出型算子都必须重写</strong></td>
+</tr>
+<tr>
+<td><code>virtual const std::vector&lt;ColMeta&gt;&amp; cols() const</code></td>
+<td>框架（抛异常）</td>
+<td>输出记录的字段布局；基类抛 <code>NotImplementedError</code>，<strong>每个输出型算子都必须重写</strong></td>
+</tr>
+<tr>
+<td><code>virtual std::string executor_type()</code></td>
+<td>框架</td>
+<td>算子名，默认返回 <code>&quot;AbstractExecutor&quot;</code></td>
+</tr>
+<tr>
+<td><code>virtual void begin_tuple()</code></td>
+<td>框架（抛异常）</td>
+<td>定位到第一条结果</td>
+</tr>
+<tr>
+<td><code>virtual void next_tuple()</code></td>
+<td>框架（抛异常）</td>
+<td>前进到下一条结果</td>
+</tr>
+<tr>
+<td><code>virtual bool is_end() const</code></td>
+<td>框架（抛异常）</td>
+<td>是否已无结果；基类抛 <code>NotImplementedError</code>，<strong>所有被迭代的算子都必须重写</strong></td>
+</tr>
+<tr>
+<td><code>virtual Rid&amp; rid() = 0</code></td>
+<td>纯虚</td>
+<td>当前记录位置</td>
+</tr>
+<tr>
+<td><code>virtual std::unique_ptr&lt;RmRecord&gt; next() = 0</code></td>
+<td>纯虚</td>
+<td>返回当前结果记录</td>
+</tr>
+<tr>
+<td><code>virtual ColMeta get_col_offset(const TabCol&amp;)</code></td>
+<td>框架（抛异常）</td>
+<td>目标列在输出记录中的位置与类型</td>
+</tr>
+<tr>
+<td><code>static std::vector&lt;ColMeta&gt;::const_iterator get_col(const std::vector&lt;ColMeta&gt;&amp;, const TabCol&amp;)</code></td>
+<td>框架</td>
+<td>按 <code>tab_name + col_name</code> 在字段列表中查找；找不到抛 <code>ColumnNotFoundError</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️ <code>cols()</code> / <code>tuple_len()</code> / <code>is_end()</code> 在基类里没有标记 <code>Todo</code>，但<strong>必须重写</strong>，否则连接算子构造时读孩子的 <code>cols()</code>、<code>Portal::collect_rids()</code> 读 <code>is_end()</code> 都会直接抛异常。</p>
+</blockquote>
+<h3 id="5-2-class-seqscanexecutor-executor_seq_scan-h-部分框架-部分-todo">5.2 <code>class SeqScanExecutor</code>（<code>executor_seq_scan.h</code>）[部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong>：<code>tab_name_</code>、<code>conds_</code>、<code>fh_</code>（表文件句柄）、<code>cols_</code>、<code>len_</code>、<code>fed_conds_</code>（与 <code>conds_</code> 同内容）、<code>rid_</code>、<code>scan_</code>（<code>std::unique_ptr&lt;RecScan&gt;</code>）、<code>sm_manager_</code>。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SeqScanExecutor(SmManager*, std::string tab_name, std::vector&lt;Condition&gt; conds, Context*)</code></td>
+<td>框架</td>
+<td>构造时取表元数据、文件句柄、字段布局与记录长度</td>
+</tr>
+<tr>
+<td><code>void begin_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>构造/重置表迭代器，定位到第一条满足谓词的记录并写入 <code>rid_</code></td>
+</tr>
+<tr>
+<td><code>void next_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>前进到下一条满足谓词的记录</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>取出当前记录的副本</td>
+</tr>
+<tr>
+<td><code>size_t tuple_len() const override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回 <code>len_</code></td>
+</tr>
+<tr>
+<td><code>const std::vector&lt;ColMeta&gt;&amp; cols() const override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回 <code>cols_</code></td>
+</tr>
+<tr>
+<td><code>ColMeta get_col_offset(const TabCol&amp;) override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回目标列的 <code>ColMeta</code></td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-3-class-indexscanexecutor-executor_index_scan-h-部分框架-部分-todo">5.3 <code>class IndexScanExecutor</code>（<code>executor_index_scan.h</code>）[部分框架 / 部分 Todo]</h3>
+<p>在 Lab 2 索引之上的扫描算子。构造时完成了两件重要的事：</p>
+<ol>
+<li>通过 <code>tab_.get_index_meta(index_col_names_)</code> 取出要使用的索引元数据；</li>
+<li>对每条条件做<strong>左右互换规范化</strong>：若条件的左列不属于本表，则断言右列属于本表，然后交换 <code>lhs_col</code>/<code>rhs_col</code> 并把算子取反（<code>swap_op</code> 映射表：<code>LT↔GT</code>、<code>LE↔GE</code>）。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IndexScanExecutor(SmManager*, std::string tab_name, std::vector&lt;Condition&gt; conds, std::vector&lt;std::string&gt; index_col_names, Context*)</code></td>
+<td>框架</td>
+<td>上述规范化都在这里完成</td>
+</tr>
+<tr>
+<td><code>void begin_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>用索引定位起始位置，开始沿索引扫描</td>
+</tr>
+<tr>
+<td><code>void next_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>前进到下一条满足谓词的记录</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>取出当前记录的副本</td>
+</tr>
+<tr>
+<td><code>size_t tuple_len() const override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回 <code>len_</code></td>
+</tr>
+<tr>
+<td><code>const std::vector&lt;ColMeta&gt;&amp; cols() const override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回 <code>cols_</code></td>
+</tr>
+<tr>
+<td><code>ColMeta get_col_offset(const TabCol&amp;) override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回目标列的 <code>ColMeta</code></td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-4-class-projectionexecutor-executor_projection-h-部分框架-部分-todo">5.4 <code>class ProjectionExecutor</code>（<code>executor_projection.h</code>）[部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong>：<code>prev_</code>（孩子算子）、<code>cols_</code>（投影后的字段）、<code>len_</code>、<code>sel_idxs_</code>（每个投影列在孩子输出中的下标）。</p>
+<p>构造函数已经完成绑定工作：在孩子的 <code>cols()</code> 中定位每个选中列（<code>get_col()</code>），记录下标，并把字段 <code>offset</code> 重新按投影顺序紧凑排列（<code>curr_offset</code> 累加）。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ProjectionExecutor(std::unique_ptr&lt;AbstractExecutor&gt; prev, const std::vector&lt;TabCol&gt;&amp; sel_cols)</code></td>
+<td>框架</td>
+<td>计算 <code>sel_idxs_</code>、重排后的 <code>cols_</code> 与 <code>len_</code></td>
+</tr>
+<tr>
+<td><code>void begin_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>调用孩子的 <code>begin_tuple()</code></td>
+</tr>
+<tr>
+<td><code>void next_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>调用孩子的 <code>next_tuple()</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>按 <code>sel_idxs_</code> 从孩子记录中挑出各列，拼成新记录</td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>abstract_rid_</code>（投影后已无单一源记录位置）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>投影算子<strong>没有重写</strong> <code>cols()</code> / <code>tuple_len()</code> / <code>is_end()</code>，需要自行补上。</p>
+</blockquote>
+<h3 id="5-5-class-sortexecutor-execution_sort-h-部分框架-部分-todo">5.5 <code>class SortExecutor</code>（<code>execution_sort.h</code>）[部分框架 / 部分 Todo]</h3>
+<p>用于 ORDER BY，也作为排序归并连接两侧的输入。<strong>框架只支持单个排序键</strong>，输出记录的字段布局与孩子完全相同。</p>
+<p><strong>成员</strong>：<code>prev_</code>、<code>sort_col_</code>（排序字段在孩子输出中的位置与类型）、<code>is_desc_</code>；其余状态（缓存的记录、迭代位置）需自行添加。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SortExecutor(std::unique_ptr&lt;AbstractExecutor&gt; prev, const TabCol&amp; sel_cols, bool is_desc)</code></td>
+<td>框架</td>
+<td>绑定排序字段</td>
+</tr>
+<tr>
+<td><code>void begin_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>读完孩子的全部输出（孩子的 <code>begin_tuple()</code> 只调用一次），排序后定位到第一条</td>
+</tr>
+<tr>
+<td><code>void next_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>前进到下一条已排序记录</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回当前已排序记录</td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>abstract_rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-6-class-nestedloopjoinexecutor-executor_nestedloop_join-h-部分框架-部分-todo">5.6 <code>class NestedLoopJoinExecutor</code>（<code>executor_nestedloop_join.h</code>）[部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong>：<code>left_</code>、<code>right_</code>、<code>len_</code>（两侧长度之和）、<code>cols_</code>（右孩子字段的 <code>offset</code> 已加上左记录长度）、<code>fed_conds_</code>（连接条件）、<code>is_end_</code>。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NestedLoopJoinExecutor(std::unique_ptr&lt;AbstractExecutor&gt; left, std::unique_ptr&lt;AbstractExecutor&gt; right, std::vector&lt;Condition&gt; conds)</code></td>
+<td>框架</td>
+<td>计算输出布局与长度；连接条件放在 <code>fed_conds_</code></td>
+</tr>
+<tr>
+<td><code>void begin_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>初始化两侧游标，定位到第一对满足连接条件的记录</td>
+</tr>
+<tr>
+<td><code>void next_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>推进到下一对满足条件的记录（右孩子需要从头重扫）</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>把左右两条记录拼成一条输出记录</td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>abstract_rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-7-class-mergejoinexecutor-executor_merge_join-h-部分框架-部分-todo">5.7 <code>class MergeJoinExecutor</code>（<code>executor_merge_join.h</code>）[部分框架 / 部分 Todo]</h3>
+<p>排序归并连接。左右孩子的输出已按各自连接键<strong>升序</strong>排列（<code>Planner::choose_join_algorithm</code> 会在两侧各加一个 <code>SortPlan</code>）。</p>
+<p><strong>成员</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>left_</code> / <code>right_</code></td>
+<td>左右孩子</td>
+</tr>
+<tr>
+<td><code>len_</code> / <code>cols_</code></td>
+<td>输出记录长度与字段布局（与嵌套循环连接一致：左在前、右在后）</td>
+</tr>
+<tr>
+<td><code>merge_cond_</code></td>
+<td>归并键条件（<code>conds[0]</code>，列与列的 <code>OP_EQ</code>）</td>
+</tr>
+<tr>
+<td><code>left_key_</code> / <code>right_key_</code></td>
+<td>连接键在左右孩子记录中的位置与类型</td>
+</tr>
+<tr>
+<td><code>residual_conds_</code></td>
+<td>其余连接条件，键相等后继续检查</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MergeJoinExecutor(std::unique_ptr&lt;AbstractExecutor&gt; left, std::unique_ptr&lt;AbstractExecutor&gt; right, std::vector&lt;Condition&gt; conds)</code></td>
+<td>框架</td>
+<td>校验 <code>conds[0]</code> 必须是列-列等值条件，否则抛 <code>InternalError</code>；计算输出布局、<code>left_key_</code>/<code>right_key_</code>/<code>residual_conds_</code></td>
+</tr>
+<tr>
+<td><code>void begin_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>初始化两侧游标，推进到第一对键相等的记录</td>
+</tr>
+<tr>
+<td><code>void next_tuple() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>归并推进：左&lt;右推左，左&gt;右推右，键相等则输出组内两两组合</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>返回当前匹配对拼接出的记录</td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>abstract_rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-8-class-insertexecutor-executor_insert-h-框架">5.8 <code>class InsertExecutor</code>（<code>executor_insert.h</code>）[框架]</h3>
+<p><strong>框架已完整实现</strong>，是 Delete/Update 的参考样板。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>InsertExecutor(SmManager*, const std::string&amp; tab_name, std::vector&lt;Value&gt; values, Context*)</code></td>
+<td>校验值个数与表列数一致（否则 <code>InvalidValueCountError</code>），类型不符抛 <code>IncompatibleTypeError</code></td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td>①按列 <code>offset</code> 把各值 <code>memcpy</code> 进记录缓冲；②<code>fh_-&gt;insert_record()</code> 拿到 <code>rid_</code>；③逐个维护索引：<code>index.make_key(rec.data)</code> 生成键后 <code>insert_entry(key, rid, txn)</code>；④任一唯一索引抛 <code>DuplicateKeyError</code> 时，<strong>逆序</strong>撤销已写入的索引项，再删除记录，然后重抛异常。返回 <code>nullptr</code></td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>返回插入后的 <code>rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-9-class-deleteexecutor-executor_delete-h-部分框架-部分-todo">5.9 <code>class DeleteExecutor</code>（<code>executor_delete.h</code>）[部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong>：<code>tab_</code>、<code>conds_</code>、<code>fh_</code>、<code>rids_</code>（待删记录位置，由 <code>Portal::collect_rids()</code> 填好）、<code>tab_name_</code>、<code>sm_manager_</code>。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DeleteExecutor(SmManager*, const std::string&amp;, std::vector&lt;Condition&gt;, std::vector&lt;Rid&gt;, Context*)</code></td>
+<td>框架</td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>按 <code>rids_</code> 逐条删除记录，并按 <code>(key, rid)</code> 删除它在每个索引中的那一项</td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>abstract_rid_</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>⚠️ 普通索引中同一 key 可能对应多条记录，删除时必须用 <code>(key, rid)</code> 精确匹配，不能只按 key 删。</p>
+</blockquote>
+<h3 id="5-10-class-updateexecutor-executor_update-h-部分框架-部分-todo">5.10 <code>class UpdateExecutor</code>（<code>executor_update.h</code>）[部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong>：<code>tab_</code>、<code>conds_</code>、<code>fh_</code>、<code>rids_</code>、<code>tab_name_</code>、<code>set_clauses_</code>、<code>sm_manager_</code>。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UpdateExecutor(SmManager*, const std::string&amp;, std::vector&lt;SetClause&gt;, std::vector&lt;Condition&gt;, std::vector&lt;Rid&gt;, Context*)</code></td>
+<td>框架</td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>std::unique_ptr&lt;RmRecord&gt; next() override</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>按 <code>rids_</code> 逐条更新记录，并维护表上的全部索引。与唯一索引冲突时抛 <code>DuplicateKeyError</code>，且<strong>冲突的这一行</strong>（记录本身 + 所有索引项）必须保持原状；把唯一键更新为原值不算冲突</td>
+</tr>
+<tr>
+<td><code>Rid&amp; rid() override</code></td>
+<td>框架</td>
+<td>返回 <code>abstract_rid_</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-11-class-qlmanager-execution_manager-h-execution_manager-cpp-框架">5.11 <code>class QlManager</code>（<code>execution_manager.h</code> / <code>execution_manager.cpp</code>）[框架]</h3>
+<p>执行层的入口分发器。</p>
+<p><strong>成员</strong>：<code>sm_manager_</code>、<code>txn_mgr_</code>、<code>planner_</code>（保存 <code>SET</code> 修改的查询设置，非拥有指针）。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>QlManager(SmManager*, TransactionManager*, Planner*)</code></td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>void run_mutli_query(const Plan&amp; plan, Context*) const</code></td>
+<td>执行 DDL：<code>DDLPlan</code> → <code>sm_manager_</code> 的 <code>create_table</code> / <code>drop_table</code> / <code>create_index</code> / <code>drop_index</code>；其他标签抛 <code>InternalError</code></td>
+</tr>
+<tr>
+<td><code>void run_cmd_utility(const Plan&amp; plan, txn_id_t* txn_id, Context*)</code></td>
+<td>执行辅助语句：<code>help</code> / <code>show database</code> / <code>show tables</code> / <code>desc table</code> / <code>set enable_sortmerge</code>（转调 <code>planner_-&gt;set_enable_sortmerge</code>）/ <code>begin</code> / <code>commit</code> / <code>abort</code> / <code>rollback</code>。事务控制分支当前抛 <code>NotImplementedError(&quot;Lab 4 transaction control&quot;)</code></td>
+</tr>
+<tr>
+<td><code>static void select_from(std::unique_ptr&lt;AbstractExecutor&gt;, const std::vector&lt;TabCol&gt;&amp;, Context*)</code></td>
+<td>执行 SELECT：先用 <code>executor_tree_root-&gt;cols()</code> 设置结果列（列名优先用 <code>sel_cols</code>，否则用元数据），再循环 <code>begin_tuple()/is_end()/next_tuple()/next()</code> 把每条记录按字段类型解码进 <code>WireResultCell</code>，写入 <code>context-&gt;result()</code></td>
+</tr>
+<tr>
+<td><code>static void run_dml(std::unique_ptr&lt;AbstractExecutor&gt; exec)</code></td>
+<td>执行 DML：只调用一次 <code>exec-&gt;next()</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>文件内常量</strong></p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>help_info</code></td>
+<td><code>help;</code> 命令输出的 SQL 语法说明（<code>execution_manager.cpp:25</code>）</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="六-待实现清单-todo-汇总">六、待实现清单（<code>[Todo]</code> 汇总）</h2>
+<h3 id="6-1-按文件统计">6.1 按文件统计</h3>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>待实现函数数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>execution/executor_seq_scan.h</code></td>
+<td>6</td>
+<td><code>begin_tuple</code>、<code>next_tuple</code>、<code>next</code>、<code>tuple_len</code>、<code>cols</code>、<code>get_col_offset</code></td>
+</tr>
+<tr>
+<td><code>execution/executor_index_scan.h</code></td>
+<td>6</td>
+<td>同上（Lab 3 实验二不要求，实验二/三的 SQL 测试会走到）</td>
+</tr>
+<tr>
+<td><code>execution/executor_projection.h</code></td>
+<td>3</td>
+<td><code>begin_tuple</code>、<code>next_tuple</code>、<code>next</code></td>
+</tr>
+<tr>
+<td><code>execution/execution_sort.h</code></td>
+<td>3</td>
+<td><code>begin_tuple</code>、<code>next_tuple</code>、<code>next</code></td>
+</tr>
+<tr>
+<td><code>execution/executor_nestedloop_join.h</code></td>
+<td>3</td>
+<td><code>begin_tuple</code>、<code>next_tuple</code>、<code>next</code></td>
+</tr>
+<tr>
+<td><code>execution/executor_merge_join.h</code></td>
+<td>3</td>
+<td><code>begin_tuple</code>、<code>next_tuple</code>、<code>next</code></td>
+</tr>
+<tr>
+<td><code>execution/executor_delete.h</code></td>
+<td>1</td>
+<td><code>next</code></td>
+</tr>
+<tr>
+<td><code>execution/executor_update.h</code></td>
+<td>1</td>
+<td><code>next</code></td>
+</tr>
+<tr>
+<td><code>optimizer/planner.h</code></td>
+<td>1</td>
+<td><code>logical_optimization</code></td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td><strong>27</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="6-2-必须自行补写-但框架未声明的重写项">6.2 必须自行补写、但框架未声明的重写项</h3>
+<p>基类里 <code>cols()</code> / <code>tuple_len()</code> / <code>is_end()</code> 抛 <code>NotImplementedError</code>，下列算子<strong>没有重写</strong>它们，需要在自己的类里新增：</p>
+<table>
+<thead>
+<tr>
+<th>算子</th>
+<th>需补写</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SeqScanExecutor</code></td>
+<td><code>is_end()</code></td>
+<td><code>Portal::collect_rids()</code> 与 <code>select_from()</code> 都靠 <code>is_end()</code> 结束迭代</td>
+</tr>
+<tr>
+<td><code>IndexScanExecutor</code></td>
+<td><code>is_end()</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>ProjectionExecutor</code></td>
+<td><code>cols()</code>、<code>tuple_len()</code>、<code>is_end()</code></td>
+<td>上层算子要读孩子的 <code>cols()</code>/<code>tuple_len()</code></td>
+</tr>
+<tr>
+<td><code>SortExecutor</code></td>
+<td><code>cols()</code>、<code>tuple_len()</code>、<code>is_end()</code></td>
+<td>排序算子要读孩子的 <code>cols()</code>，上层要读它的 <code>cols()</code>/<code>tuple_len()</code></td>
+</tr>
+<tr>
+<td><code>NestedLoopJoinExecutor</code></td>
+<td><code>cols()</code>、<code>tuple_len()</code>、<code>is_end()</code></td>
+<td>连接算子可能被排序算子包裹</td>
+</tr>
+<tr>
+<td><code>MergeJoinExecutor</code></td>
+<td><code>cols()</code>、<code>tuple_len()</code>、<code>is_end()</code></td>
+<td>同上</td>
+</tr>
+</tbody>
+</table>
+<h3 id="6-3-归属实验要求">6.3 归属实验要求</h3>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>归属</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SeqScanExecutor::begin_tuple/next_tuple/next</code></td>
+<td>实验二 DML（20+20+20 分项中的扫描部分）</td>
+</tr>
+<tr>
+<td><code>ProjectionExecutor::begin_tuple/next_tuple/next</code></td>
+<td>实验二</td>
+</tr>
+<tr>
+<td><code>NestedLoopJoinExecutor::begin_tuple/next_tuple/next</code></td>
+<td>实验二</td>
+</tr>
+<tr>
+<td><code>DeleteExecutor::next</code></td>
+<td>实验二</td>
+</tr>
+<tr>
+<td><code>UpdateExecutor::next</code></td>
+<td>实验二</td>
+</tr>
+<tr>
+<td><code>SortExecutor::begin_tuple/next_tuple/next</code></td>
+<td>实验三（5 分单元测试）</td>
+</tr>
+<tr>
+<td><code>MergeJoinExecutor::begin_tuple/next_tuple/next</code></td>
+<td>实验三（10 分单元测试 + 5 分 SQL 测试）</td>
+</tr>
+<tr>
+<td><code>IndexScanExecutor::*</code></td>
+<td>实验二不要求，但优化器会自动选用，需保证不崩</td>
+</tr>
+<tr>
+<td><code>Planner::logical_optimization</code></td>
+<td>逻辑优化规则，实验未强制要求</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="七-阅读与实现提示">七、阅读与实现提示</h2>
+<ol>
+<li>
+<p><strong>先看 <code>Portal::convert_plan_executor()</code>，再看算子</strong>。它决定了每个算子构造函数的参数含义，以及哪些算子会互相调用。构造器已由框架写好（<code>cols_</code>、<code>len_</code> 的计算），你要写的是“迭代三件套”。</p>
+</li>
+<li>
+<p><strong>迭代三件套的契约</strong>：</p>
+<ul>
+<li><code>begin_tuple()</code>：定位到第一条<strong>满足条件</strong>的结果；</li>
+<li><code>next_tuple()</code>：前进到下一条满足条件的结果；</li>
+<li><code>is_end()</code>：是否已无结果；</li>
+<li><code>next()</code>：返回当前结果（<code>std::unique_ptr&lt;RmRecord&gt;</code>）。
+<code>Portal::collect_rids()</code> 和 <code>QlManager::select_from()</code> 都按 <code>begin_tuple() → (next() + next_tuple())* → is_end()</code> 的顺序驱动算子树。</li>
+</ul>
+</li>
+<li>
+<p><strong>算子树形状由 Planner 决定，不由你决定</strong>。默认连接方式是“连接算子作为右孩子”（<code>select * from A,B,C</code> 得到 <code>P → L2 → (A, L1 → (B, C))</code>）。所以 <code>NestedLoopJoinExecutor</code> 的左右孩子的记录长度可能差别很大。</p>
+</li>
+<li>
+<p><strong>连接条件在 <code>fed_conds_</code> 里</strong>：<code>Condition</code> 的 <code>lhs_col</code> 来自左子树、<code>rhs_col</code> 来自右子树；<code>is_rhs_val == true</code> 表示右侧是常量。判断一条连接记录是否匹配时，两侧的列偏移要分别按左右孩子的 <code>cols()</code> 取。</p>
+</li>
+<li>
+<p><strong>比较定长字符串</strong>：列是 <code>char(n)</code>，比较时要用 <code>std::string_view</code> 之类按 <code>\0</code> 截断（<code>Value::str_val</code> 与记录缓冲里的定长字段长度可能不同），否则 <code>char(8)</code> 与 <code>char(16)</code> 的等值判断会与嵌套循环连接不一致。</p>
+</li>
+<li>
+<p><strong>归并连接的两难</strong>：火山模型的孩子只能向前迭代。两侧都有一组相同连接键时，需要输出两组的笛卡尔积，因此要把“当前这一组”的记录先缓存下来，再逐对输出。</p>
+</li>
+<li>
+<p><strong>索引维护的三条规则</strong>（<code>InsertExecutor</code> 是标准答案）：</p>
+<ul>
+<li>删除：按 <code>(key, rid)</code> 精确删除，普通索引同 key 多条时不能删错；</li>
+<li>更新：新值与唯一索引冲突时抛 <code>DuplicateKeyError</code>，且冲突行必须完全保持原状（记录 + 所有索引项）；</li>
+<li>索引键由 <code>IndexMeta::make_key(record_data)</code> 生成，不要自己拼字节。</li>
+</ul>
+</li>
+<li>
+<p><strong><code>SORT</code> 与归并连接的开关</strong>：<code>set enable_sortmerge = true;</code> 是服务端全局设置，调试时先关掉，用嵌套循环连接的结果做对照。</p>
+</li>
+<li>
+<p><strong><code>Context</code> 是唯一的事务入口</strong>：<code>context_-&gt;transaction()</code> 拿事务、<code>context_-&gt;lock_manager()</code> / <code>log_manager()</code> 在 Lab 4 用。算子不直接持有 <code>TransactionManager</code>。</p>
+</li>
+<li>
+<p><strong>测试建议</strong>：<code>ctest --preset lab3 -R &quot;sort_executor|merge_join&quot; --output-on-failure</code> 验证两个单元测试，再跑 <code>src/test/query/query_unit_test.py basic_query_test7.sql</code> 验证 SQL 路径；失败日志在 <code>build/debug/test-logs</code>。</p>
+</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>

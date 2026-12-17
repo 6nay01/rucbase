@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记录管理器实现导读 · RUCBase Lab1</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f7f5f0;--card:#ffffff;--line:#e9e3d6;--ink:#14171e;--body:#3a4256;--muted:#7c7a72;
+  --primary:#2f6f5e;--primary-soft:rgba(47,111,94,.08);--primary-line:rgba(47,111,94,.28);
+  --warm:#c97b3f;--warm-soft:rgba(201,123,63,.09);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--body);
+  font-family:'Outfit','Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif;
+  font-size:15px;line-height:1.62}
+.wrap{max-width:1080px;margin:0 auto;padding:56px 24px 80px}
+.eyebrow{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--primary);margin:0 0 14px}
+h1{font-family:'DM Serif Display','Noto Serif SC',serif;font-weight:400;font-size:34px;
+  line-height:1.25;color:var(--ink);margin:0 0 14px;letter-spacing:-.005em}
+.lede{font-size:16px;margin:0;max-width:64ch}
+.meta{margin-top:18px;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--muted)}
+section{margin-top:52px}
+h2{font-family:'DM Serif Display','Noto Serif SC',serif;font-weight:400;font-size:25px;color:var(--ink);
+  margin:0 0 8px;display:flex;align-items:center;gap:10px}
+h2 svg{width:19px;height:19px;color:var(--primary);flex:none}
+h3{font-size:15px;color:var(--ink);margin:22px 0 10px;font-weight:600}
+.sub{color:var(--muted);font-size:14px;margin:0 0 22px;max-width:72ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;
+  box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.grid2{display:grid;gap:16px}
+@media(min-width:880px){.grid2{grid-template-columns:1fr 1fr}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:16px;
+  padding:18px 18px 12px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:12.5px;color:var(--muted);padding:10px 4px 4px;line-height:1.55}
+code{font-family:'JetBrains Mono',monospace;font-size:12.5px}
+.c{background:var(--primary-soft);color:var(--primary);padding:1px 5px;border-radius:5px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card);
+  border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th,td{padding:10px 13px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--primary-soft);color:var(--primary);font-weight:600;font-size:12px;
+  letter-spacing:.04em;text-transform:uppercase}
+tr:last-child td{border-bottom:none}
+ul.inv{list-style:none;padding:0;margin:0;display:grid;gap:9px}
+ul.inv li{display:flex;gap:11px;align-items:flex-start;font-size:14px}
+ul.inv svg{width:16px;height:16px;color:var(--primary);flex:none;margin-top:4px}
+ul.inv b{color:var(--ink)}
+.note{background:var(--warm-soft);border:1px solid rgba(201,123,63,.25);border-radius:14px;
+  padding:14px 18px;font-size:13.5px}
+.note b{color:#a05f27}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">RUCBase · Lab1 存储管理 · 记录管理器</p>
+  <h1>记录管理器：把 RID 变成一条记录</h1>
+  <p class="lede">
+    记录层不碰磁盘页，只做三件事：<b>把磁盘页解释成「页头 + bitmap + 定长槽位」</b>、
+    <b>用 bitmap 记录哪些槽位被占用</b>、<b>用空闲页链表记住哪些页还没装满</b>。
+    所有对外接口都围绕 RID<span class="c">(page_no, slot_no)</span> 展开。
+  </p>
+  <p class="meta">src/record/rm_file_handle.cpp · src/record/rm_scan.cpp · src/record/rm_defs.h · src/record/bitmap.h</p>
+</header>
+
+<section>
+  <h2>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+    两级布局：文件头页 + 数据页
+  </h2>
+  <p class="sub">第 0 页是文件头（整个文件一份），第 1 页起是数据页（每页装一批定长记录）。</p>
+
+  <figure>
+    <svg viewBox="0 0 820 360" role="img" aria-label="记录文件与数据页的布局">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#2f6f5e"/></marker>
+      </defs>
+
+      <!-- file level -->
+      <text x="12" y="20" font-family="Outfit" font-size="13" fill="#7c7a72">文件（fd）</text>
+      <rect x="12" y="32" width="132" height="62" rx="10" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="78" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">page 0</text>
+      <text x="78" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">RmFileHdr</text>
+      <rect x="160" y="32" width="132" height="62" rx="10" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="226" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">page 1</text>
+      <text x="226" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">数据页</text>
+      <rect x="308" y="32" width="132" height="62" rx="10" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="374" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">page 2</text>
+      <text x="374" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">数据页</text>
+      <rect x="456" y="32" width="132" height="62" rx="10" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="522" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">page 3</text>
+      <text x="522" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">数据页</text>
+      <text x="600" y="58" font-family="Outfit" font-size="12" fill="#7c7a72">…</text>
+      <rect x="624" y="32" width="132" height="62" rx="10" fill="#fbf9f4" stroke="#ded7c6" stroke-dasharray="5 4"/>
+      <text x="690" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12.5" fill="#14171e">page N-1</text>
+      <text x="690" y="76" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">数据页</text>
+
+      <text x="12" y="118" font-family="Outfit" font-size="12.5" fill="#3a4256">RmFileHdr：</text>
+      <text x="100" y="118" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">record_size · num_pages · num_records_per_page · first_free_page_no · bitmap_size</text>
+
+      <!-- zoom arrow -->
+      <path d="M226 96 L226 150" stroke="#2f6f5e" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+      <text x="236" y="128" font-family="Outfit" font-size="11.5" fill="#2f6f5e">放大一个数据页</text>
+
+      <!-- page layout -->
+      <text x="12" y="176" font-family="Outfit" font-size="13" fill="#7c7a72">数据页（以 record_size=100 为例：每页 40 条，bitmap 5 字节）</text>
+
+      <rect x="12" y="188" width="52" height="54" rx="6" fill="#f1ede4" stroke="#ded7c6"/>
+      <text x="38" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#3a4256">LSN</text>
+      <text x="38" y="228" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">4B</text>
+
+      <rect x="68" y="188" width="104" height="54" rx="6" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="120" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#14171e">RmPageHdr</text>
+      <text x="120" y="228" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">8B</text>
+
+      <rect x="176" y="188" width="70" height="54" rx="6" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="211" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#14171e">bitmap</text>
+      <text x="211" y="228" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">5B</text>
+
+      <rect x="250" y="188" width="506" height="54" rx="6" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="503" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#14171e">定长记录槽 slot 0 … slot 39</text>
+      <text x="503" y="228" text-anchor="middle" font-family="JetBrains Mono" font-size="10" fill="#7c7a72">40 × 100B</text>
+
+      <text x="12" y="264" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">offset 0</text>
+      <text x="72" y="264" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">4</text>
+      <text x="166" y="264" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">12</text>
+      <text x="248" y="264" font-family="JetBrains Mono" font-size="11" fill="#7c7a72">17</text>
+
+      <text x="12" y="292" font-family="Outfit" font-size="12.5" fill="#3a4256">RmPageHdr：</text>
+      <text x="100" y="292" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">next_free_page_no（空闲页链表的后继） · num_records（本页已用槽位数）</text>
+      <text x="12" y="314" font-family="Outfit" font-size="12.5" fill="#3a4256">bitmap：</text>
+      <text x="100" y="314" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">第 n 位 = 1 表示 slot n 被占用；槽位地址 = slots + n × record_size</text>
+    </svg>
+    <figcaption>
+      偏移由 <code class="c">Page::OFFSET_PAGE_HDR = 4</code> 切分：前 4 字节留给页面公共信息（LSN），其余是记录页自己的东西。
+      全部计算与 <code class="c">RmManager::create_file()</code> 一致，所以文件头里的 <code class="c">num_records_per_page</code> 与 <code class="c">bitmap_size</code> 永远和实际布局对得上。
+    </figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    调用关系：5 个对外接口 + 4 个页面辅助
+  </h2>
+  <p class="sub">所有对外接口最终都收敛到两个取页入口：<code class="c">fetch_page_handle</code>（取已有页）和 <code class="c">create_page_handle</code>（取一个还能装记录的页）。</p>
+
+  <figure>
+    <svg viewBox="0 0 820 330" role="img" aria-label="记录管理器的调用关系">
+      <defs>
+        <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#7c7a72"/></marker>
+        <marker id="c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#c97b3f"/></marker>
+      </defs>
+
+      <!-- public row -->
+      <text x="12" y="18" font-family="Outfit" font-size="12" fill="#7c7a72">对外接口</text>
+      <rect x="12" y="30" width="176" height="42" rx="9" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="100" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">get_record(rid)</text>
+
+      <rect x="204" y="30" width="196" height="42" rx="9" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="302" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">insert_record(buf)</text>
+
+      <rect x="416" y="30" width="176" height="42" rx="9" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="504" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">delete_record(rid)</text>
+
+      <rect x="608" y="30" width="200" height="42" rx="9" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="708" y="56" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">update_record(rid,buf)</text>
+
+      <rect x="12" y="88" width="196" height="42" rx="9" fill="#ffffff" stroke="#c97b3f" stroke-opacity=".5"/>
+      <text x="110" y="114" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">insert_record(rid,buf)</text>
+      <text x="110" y="124" text-anchor="middle" font-family="Outfit" font-size="9.5" fill="#a05f27">扩展接口 · 恢复用</text>
+
+      <rect x="608" y="88" width="200" height="42" rx="9" fill="#ffffff" stroke="#c97b3f" stroke-opacity=".5"/>
+      <text x="708" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">RmScan</text>
+      <text x="708" y="124" text-anchor="middle" font-family="Outfit" font-size="9.5" fill="#a05f27">next / is_end</text>
+
+      <!-- helper row -->
+      <text x="12" y="178" font-family="Outfit" font-size="12" fill="#7c7a72">页面辅助（都返回「已固定」的页）</text>
+
+      <rect x="12" y="190" width="196" height="42" rx="9" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="110" y="216" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">fetch_page_handle(no)</text>
+
+      <rect x="224" y="190" width="196" height="42" rx="9" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="322" y="216" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">create_page_handle()</text>
+
+      <rect x="436" y="190" width="186" height="42" rx="9" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="529" y="216" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">create_new_page_handle()</text>
+
+      <rect x="638" y="190" width="170" height="42" rx="9" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="723" y="216" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">release_page_handle()</text>
+
+      <rect x="12" y="252" width="260" height="42" rx="9" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="142" y="278" text-anchor="middle" font-family="JetBrains Mono" font-size="12" fill="#14171e">sync_page_in_free_list()</text>
+
+      <!-- arrows -->
+      <path d="M100 72 L100 190" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+      <path d="M302 72 L300 190" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+      <path d="M504 72 L150 190" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+      <path d="M708 72 L180 190" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+      <path d="M110 130 L120 190" stroke="#c97b3f" stroke-width="1.4" fill="none" marker-end="url(#c2)"/>
+      <path d="M708 130 L700 190" stroke="#c97b3f" stroke-width="1.4" fill="none" marker-end="url(#c2)"/>
+
+      <path d="M420 211 L434 211" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+      <path d="M529 232 L529 252" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+      <path d="M142 252 L142 234" stroke="#c97b3f" stroke-width="1.4" fill="none" marker-end="url(#c2)"/>
+      <path d="M400 273 L636 216" stroke="#7c7a72" stroke-width="1.4" fill="none" marker-end="url(#b)"/>
+
+      <text x="440" y="205" font-family="JetBrains Mono" font-size="9.5" fill="#7c7a72">链表空时兜底</text>
+      <text x="534" y="248" font-family="JetBrains Mono" font-size="9.5" fill="#7c7a72">新页也要入链</text>
+    </svg>
+    <figcaption>
+      灰色箭头是正常路径，橙色箭头只服务于扩展接口 <code class="c">insert_record(rid, buf)</code>——它可能写到链表中间的页上，需要定向修正成员关系。
+    </figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+    空闲页链表：谁进链、谁出链
+  </h2>
+  <p class="sub">链表里放的<strong>正好是还没装满的页</strong>，且同一个页只出现一次。填充总是从链表头开始，所以链表头就是「当前正在被填的页」。</p>
+
+  <figure>
+    <svg viewBox="0 0 820 300" role="img" aria-label="空闲页链表的状态流转">
+      <defs>
+        <marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#2f6f5e"/></marker>
+        <marker id="e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#c97b3f"/></marker>
+      </defs>
+
+      <!-- state A -->
+      <rect x="16" y="30" width="196" height="84" rx="12" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="114" y="56" text-anchor="middle" font-family="Outfit" font-size="14" font-weight="600" fill="#14171e">在链表中（未满）</text>
+      <text x="114" y="78" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7c7a72">num_records &lt; 每页容量</text>
+      <text x="114" y="98" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7c7a72">next_free_page_no 有效</text>
+
+      <!-- state B -->
+      <rect x="300" y="30" width="196" height="84" rx="12" fill="#fbf9f4" stroke="#ded7c6"/>
+      <text x="398" y="56" text-anchor="middle" font-family="Outfit" font-size="14" font-weight="600" fill="#14171e">不在链表中（已满）</text>
+      <text x="398" y="78" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7c7a72">num_records = 每页容量</text>
+      <text x="398" y="98" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7c7a72">next = RM_NO_PAGE</text>
+
+      <!-- state C -->
+      <rect x="584" y="30" width="220" height="84" rx="12" fill="#ffffff" stroke="#2f6f5e" stroke-opacity=".5"/>
+      <text x="694" y="56" text-anchor="middle" font-family="Outfit" font-size="14" font-weight="600" fill="#14171e">新建页（空）</text>
+      <text x="694" y="78" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7c7a72">num_records = 0</text>
+      <text x="694" y="98" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7c7a72">num_pages += 1</text>
+
+      <!-- transitions -->
+      <path d="M212 62 L296 62" stroke="#2f6f5e" stroke-width="1.8" fill="none" marker-end="url(#d)"/>
+      <text x="254" y="52" text-anchor="middle" font-family="Outfit" font-size="11" fill="#2f6f5e">插入把页填满</text>
+      <text x="254" y="80" text-anchor="middle" font-family="JetBrains Mono" font-size="9.5" fill="#7c7a72">摘链表头 O(1)</text>
+
+      <path d="M584 72 L500 72" stroke="#c97b3f" stroke-width="1.8" fill="none" marker-end="url(#e)"/>
+      <text x="542" y="52" text-anchor="middle" font-family="Outfit" font-size="11" fill="#a05f27">删除一条记录</text>
+      <text x="542" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9.5" fill="#7c7a72">挂链表头 O(1)</text>
+
+      <path d="M694 118 C694 170 300 170 300 120" stroke="#2f6f5e" stroke-width="1.8" fill="none" marker-end="url(#d)"/>
+      <text x="497" y="166" text-anchor="middle" font-family="Outfit" font-size="11" fill="#2f6f5e">链表为空时新建页并立即入链</text>
+
+      <path d="M114 118 L114 156" stroke="#7c7a72" stroke-width="1.4" fill="none" stroke-dasharray="4 4"/>
+      <text x="128" y="152" font-family="Outfit" font-size="11" fill="#7c7a72">从链表头取页去插入（页仍留在链表中，直到被填满）</text>
+
+      <text x="16" y="212" font-family="Outfit" font-size="12.5" fill="#3a4256">链表头</text>
+      <text x="76" y="212" font-family="JetBrains Mono" font-size="11.5" fill="#7c7a72">file_hdr_.first_free_page_no → 页的 next_free_page_no → … → RM_NO_PAGE</text>
+      <text x="16" y="236" font-family="Outfit" font-size="12.5" fill="#3a4256">为什么要这么设计</text>
+      <text x="128" y="236" font-family="Outfit" font-size="11.5" fill="#7c7a72">经典实现是「取页时摘下、删除时挂回」，删除一个链表中间的页会让它在链表中出现两次。</text>
+      <text x="16" y="258" font-family="Outfit" font-size="11.5" fill="#7c7a72">按当前设计，只有「由满变未满」才入链、「变满」才出链，同一个页面永远不会重复出现。</text>
+    </svg>
+    <figcaption>
+      填充总是从链表头开始，所以一个页被填满时它一定还在链表头 —— 出链就是 O(1) 的 <code class="c">first_free_page_no = next_free_page_no</code>。
+    </figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+    两条横切规则
+  </h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin-top:0">取页与还页必须成对</h3>
+      <p style="margin:0;font-size:14px">取页返回的是<strong>已固定</strong>的页面，函数返回前必须 unpin。每个公开接口都用一个 <code class="c">PinReleaser</code> 作用域守卫兜底：正常返回和抛异常两条路径都会还页，脏标记在守卫析构时才带上。</p>
+      <p style="margin:10px 0 0;font-size:14px">漏掉一次 unpin，缓冲池的 pin 就泄漏一个，池子会被慢慢"用光"，之后 <code class="c">fetch_page</code> 全部返回 nullptr。</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">改过页面就要标脏</h3>
+      <p style="margin:0;font-size:14px">写操作在守卫上打 <code class="c">set_dirty(true)</code>，unpin 时把脏标记带给缓冲池。缓冲池的脏标记是<strong>累计</strong>的：只有刷盘或淘汰才会清掉。</p>
+      <p style="margin:10px 0 0;font-size:14px">漏标的后果是页面被淘汰时改动丢失，而且<strong>不报错</strong>——这正是记录层最危险的 bug 类型。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>
+    必须一直成立的不变量
+  </h2>
+  <div class="card">
+    <ul class="inv">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>num_records == bitmap 中置 1 的位数</b>，且不超过 num_records_per_page。</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>空闲页链表中只有未满页</b>，且同一页至多出现一次。</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>数据页范围是 [1, num_pages)</b>，num_pages 含第 0 号文件头页。</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>bitmap_size == ceil(num_records_per_page / 8)</b>，与页内布局严格对应。</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>取页必还页</b>：每个公开接口一次 fetch 对应一次 unpin。</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg><span><b>改过的页面必标脏</b>，否则淘汰时改动丢失。</span></li>
+    </ul>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

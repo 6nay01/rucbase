@@ -42,9 +42,24 @@ bool Planner::choose_index(const std::string& table,
         });
     };
 
+    const auto has_range_condition = [&](const ColMeta& column) {
+        return std::ranges::any_of(conds, [&](const Condition& condition) {
+            return condition.is_rhs_val && condition.lhs_col.tab_name == table &&
+                   condition.lhs_col.col_name == column.name &&
+                   (condition.op == OP_EQ || condition.op == OP_LT || condition.op == OP_LE ||
+                    condition.op == OP_GT || condition.op == OP_GE);
+        });
+    };
+
+    bool selected_full_key = false;
     for (const auto& index : tab.indexes) {
-        const bool matched = std::ranges::all_of(index.cols, has_equality_condition);
-        if (!matched || index.cols.size() <= index_columns.size()) {
+        const bool full_key = std::ranges::all_of(index.cols, has_equality_condition);
+        const bool single_column_range = index.cols.size() == 1 && has_range_condition(index.cols.front());
+        if (full_key) {
+            if (selected_full_key && index.cols.size() <= index_columns.size()) continue;
+        } else if (selected_full_key || !single_column_range) {
+            continue;
+        } else if (!index_columns.empty()) {
             continue;
         }
 
@@ -53,6 +68,7 @@ bool Planner::choose_index(const std::string& table,
         for (const auto& column : index.cols) {
             index_columns.push_back(column.name);
         }
+        selected_full_key = full_key;
     }
     return !index_columns.empty();
 }

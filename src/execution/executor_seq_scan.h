@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,10 +15,14 @@
 #include "common/defs.h"
 #include "common/errors.h"
 #include "executor_abstract.h"
+#include "executor_utils.h"
+#include "index_lock_utils.h"
 #include "record/rm_defs.h"
 #include "record/rm_file_handle.h"
+#include "record/rm_scan.h"
 #include "system/sm_manager.h"
 #include "system/sm_meta.h"
+#include "transaction/concurrency/lock_manager.h"
 
 class SeqScanExecutor : public AbstractExecutor {
 private:
@@ -52,27 +57,74 @@ public:
      * @brief 构建表迭代器scan_,并开始迭代扫描,直到扫描到第一个满足谓词条件的元组停止,并赋值给rid_
      *
      */
-    void begin_tuple() override { throw NotImplementedError("SeqScanExecutor::begin_tuple"); }
+    void begin_tuple() override {
+        if (context_ != nullptr && context_->transaction() != nullptr && context_->lock_manager() != nullptr) {
+            const TabMeta& tab = sm_manager_->db_.get_table(tab_name_);
+            if (tab.indexes.empty()) {
+                context_->lock_manager()->lock_shared_on_table(context_->transaction(), fh_->fd());
+            } else {
+                context_->lock_manager()->lock_IS_on_table(context_->transaction(), fh_->fd());
+                const IndexMeta& index = tab.indexes.front();
+                const std::string index_name =
+                    sm_manager_->get_index_manager()->make_index_name(tab_name_, index.cols);
+                BPlusTree* tree = sm_manager_->indexes_.at(index_name).get();
+                context_->lock_manager()->lock_shared_on_index_range(
+                    context_->transaction(), tree->file_descriptor(), std::nullopt, false, std::nullopt, false,
+                    index_column_types(index), index_column_lengths(index));
+            }
+        }
+        scan_ = std::make_unique<RmScan>(fh_);
+        if (scan_->is_end()) {
+            rid_ = {.page_no = INVALID_PAGE_ID, .slot_no = -1};
+            return;
+        }
+        while (!scan_->is_end()) {
+            auto record = fh_->get_record(scan_->rid(), context_);
+            if (executor_utils::conditions(fed_conds_, cols_, record->data)) {
+                rid_ = scan_->rid();
+                return;
+            }
+            scan_->next();
+        }
+        rid_ = {.page_no = INVALID_PAGE_ID, .slot_no = -1};
+    }
 
     /**
      * @brief 从当前scan_指向的记录开始迭代扫描,直到扫描到第一个满足谓词条件的元组停止,并赋值给rid_
      *
      */
-    void next_tuple() override { throw NotImplementedError("SeqScanExecutor::next_tuple"); }
+    void next_tuple() override {
+        if (scan_ == nullptr || scan_->is_end()) return;
+        scan_->next();
+        while (!scan_->is_end()) {
+            auto record = fh_->get_record(scan_->rid(), context_);
+            if (executor_utils::conditions(fed_conds_, cols_, record->data)) {
+                rid_ = scan_->rid();
+                return;
+            }
+            scan_->next();
+        }
+        rid_ = {.page_no = INVALID_PAGE_ID, .slot_no = -1};
+    }
 
     /**
      * @brief 返回下一个满足扫描条件的记录
      *
      * @return std::unique_ptr<RmRecord>
      */
-    std::unique_ptr<RmRecord> next() override { throw NotImplementedError("SeqScanExecutor::next"); }
+    std::unique_ptr<RmRecord> next() override {
+        if (is_end()) throw InternalError("SeqScanExecutor::next called after end");
+        return fh_->get_record(rid_, context_);
+    }
 
-    size_t tuple_len() const override { throw NotImplementedError("Lab 3 sequential scan executor"); }
+    size_t tuple_len() const override { return len_; }
 
-    const std::vector<ColMeta>& cols() const override { throw NotImplementedError("Lab 3 sequential scan executor"); }
+    const std::vector<ColMeta>& cols() const override { return cols_; }
+
+    bool is_end() const override { return rid_.page_no == INVALID_PAGE_ID; }
 
     ColMeta get_col_offset(const TabCol& target) override {
-        throw NotImplementedError("Lab 3 sequential scan executor");
+        return *get_col(cols_, target);
     }
 
     Rid& rid() override { return rid_; }

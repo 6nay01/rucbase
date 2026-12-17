@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstring>
 #include <iterator>
 #include <memory>
 #include <utility>
@@ -13,6 +14,7 @@
 #include "common/defs.h"
 #include "common/errors.h"
 #include "executor_abstract.h"
+#include "executor_utils.h"
 #include "record/rm_defs.h"
 #include "system/sm_meta.h"
 
@@ -36,7 +38,8 @@ private:
     ColMeta left_key_;                       // 连接键在左孩子记录中的位置
     ColMeta right_key_;                      // 连接键在右孩子记录中的位置
     std::vector<Condition> residual_conds_;  // 其余连接条件，在连接键相等后继续检查
-    // 请自行添加归并过程所需的状态。
+    std::vector<RmRecord> results_;
+    size_t position_ = 0;
 
 public:
     /**
@@ -65,11 +68,79 @@ public:
         residual_conds_.assign(std::make_move_iterator(conds.begin() + 1), std::make_move_iterator(conds.end()));
     }
 
-    void begin_tuple() override { throw NotImplementedError("MergeJoinExecutor::begin_tuple"); }
+    void begin_tuple() override {
+        results_.clear();
+        position_ = 0;
+        std::vector<RmRecord> left_rows;
+        std::vector<RmRecord> right_rows;
+        left_->begin_tuple();
+        while (!left_->is_end()) {
+            left_rows.push_back(*left_->next());
+            left_->next_tuple();
+        }
+        right_->begin_tuple();
+        while (!right_->is_end()) {
+            right_rows.push_back(*right_->next());
+            right_->next_tuple();
+        }
 
-    void next_tuple() override { throw NotImplementedError("MergeJoinExecutor::next_tuple"); }
+        size_t li = 0;
+        size_t ri = 0;
+        while (li < left_rows.size() && ri < right_rows.size()) {
+            const int cmp = executor_utils::compare(left_rows[li].data + left_key_.offset, left_key_,
+                                                    right_rows[ri].data + right_key_.offset, right_key_);
+            if (cmp < 0) {
+                ++li;
+                continue;
+            }
+            if (cmp > 0) {
+                ++ri;
+                continue;
+            }
 
-    std::unique_ptr<RmRecord> next() override { throw NotImplementedError("MergeJoinExecutor::next"); }
+            size_t left_end = li + 1;
+            size_t right_end = ri + 1;
+            while (left_end < left_rows.size() &&
+                   executor_utils::compare(left_rows[li].data + left_key_.offset, left_key_,
+                                           left_rows[left_end].data + left_key_.offset, left_key_) == 0) {
+                ++left_end;
+            }
+            while (right_end < right_rows.size() &&
+                   executor_utils::compare(right_rows[ri].data + right_key_.offset, right_key_,
+                                           right_rows[right_end].data + right_key_.offset, right_key_) == 0) {
+                ++right_end;
+            }
+            for (size_t l = li; l < left_end; ++l) {
+                for (size_t r = ri; r < right_end; ++r) {
+                    RmRecord joined(static_cast<int>(len_));
+                    std::memcpy(joined.data, left_rows[l].data, left_rows[l].size);
+                    std::memcpy(joined.data + left_->tuple_len(), right_rows[r].data, right_rows[r].size);
+                    if (executor_utils::conditions(residual_conds_, cols_, joined.data)) {
+                        results_.push_back(std::move(joined));
+                    }
+                }
+            }
+            li = left_end;
+            ri = right_end;
+        }
+    }
+
+    void next_tuple() override {
+        if (position_ < results_.size()) ++position_;
+    }
+
+    std::unique_ptr<RmRecord> next() override {
+        if (is_end()) throw InternalError("MergeJoinExecutor::next called after end");
+        return std::make_unique<RmRecord>(results_[position_]);
+    }
+
+    size_t tuple_len() const override { return len_; }
+
+    const std::vector<ColMeta>& cols() const override { return cols_; }
+
+    bool is_end() const override { return position_ >= results_.size(); }
+
+    ColMeta get_col_offset(const TabCol& target) override { return *get_col(cols_, target); }
 
     Rid& rid() override { return abstract_rid_; }
 };

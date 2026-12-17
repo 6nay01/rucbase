@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>`src/transaction` 模块函数总结（Lab 4）</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f6f8fa;
+  --border: #d0d7de;
+  --text: #1f2328;
+  --text-soft: #59636e;
+  --accent: #0969da;
+  --todo: #bc4c00;
+  --todo-bg: #fff1e5;
+  --fw: #8250df;
+  --code-bg: #f6f8fa;
+  --shadow: 0 1px 3px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-soft: #9198a1;
+    --accent: #58a6ff;
+    --todo: #ffa657;
+    --todo-bg: #2b1d10;
+    --fw: #d2a8ff;
+    --code-bg: #161b22;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC",
+               "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.layout { display: flex; max-width: 1440px; margin: 0 auto; gap: 2rem; padding: 0 1.5rem; }
+
+/* ---- 目录侧栏 ---- */
+.toc {
+  position: sticky; top: 0; align-self: flex-start;
+  width: 270px; flex: 0 0 270px;
+  max-height: 100vh; overflow-y: auto;
+  padding: 1.75rem 0 2rem;
+  border-right: 1px solid var(--border);
+}
+.toc h2 {
+  font-size: .78rem; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text-soft); margin: 0 0 .6rem; font-weight: 600;
+}
+.toc ol { list-style: none; margin: 0; padding: 0; counter-reset: toc; }
+.toc ol li { counter-increment: toc; }
+.toc ol ol { counter-reset: toc2; margin-left: .9rem; border-left: 1px solid var(--border); padding-left: .6rem; }
+.toc ol ol li { counter-increment: toc2; }
+.toc a {
+  display: block; padding: .22rem 0; color: var(--text-soft);
+  text-decoration: none; font-size: .86rem; line-height: 1.5;
+}
+.toc a:hover { color: var(--accent); }
+.toc a.lv2 { font-weight: 600; color: var(--text); }
+.toc a.lv3 { padding-left: .9rem; font-size: .82rem; }
+.toc a.lv4 { padding-left: 1.8rem; font-size: .8rem; }
+
+/* ---- 正文 ---- */
+main { flex: 1 1 auto; min-width: 0; padding: 2rem 0 5rem; }
+h1, h2, h3, h4 { line-height: 1.35; scroll-margin-top: 1.5rem; }
+h1 {
+  font-size: 1.9rem; margin: 0 0 1.2rem;
+  padding-bottom: .55rem; border-bottom: 1px solid var(--border);
+}
+h2 {
+  font-size: 1.45rem; margin: 2.6rem 0 1rem;
+  padding-bottom: .4rem; border-bottom: 1px solid var(--border);
+}
+h3 { font-size: 1.13rem; margin: 1.9rem 0 .75rem; }
+h4 { font-size: 1rem; margin: 1.4rem 0 .6rem; }
+p { margin: .7rem 0; }
+a { color: var(--accent); }
+strong { font-weight: 650; }
+
+/* ---- 代码 ---- */
+code {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px;
+  padding: .1em .38em; font-size: .86em;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+               "Liberation Mono", "Noto Sans Mono CJK SC", monospace;
+  white-space: nowrap;
+}
+pre {
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 1rem 1.1rem; overflow-x: auto; box-shadow: var(--shadow); line-height: 1.5;
+}
+pre code {
+  background: none; border: none; padding: 0; white-space: pre; font-size: .84rem;
+}
+
+/* ---- 表格 ---- */
+table {
+  border-collapse: separate; border-spacing: 0; width: 100%; margin: 1rem 0;
+  font-size: .88rem; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+}
+thead th {
+  background: var(--bg-soft); text-align: left; font-weight: 600;
+  padding: .55rem .75rem; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+tbody td { padding: .5rem .75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--bg-soft) 45%, transparent); }
+td code { white-space: normal; word-break: break-word; }
+
+/* ---- 引用块 ---- */
+blockquote {
+  margin: 1rem 0; padding: .7rem 1rem; color: var(--text-soft);
+  background: var(--bg-soft); border-left: 4px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+}
+blockquote p { margin: .35rem 0; }
+
+/* ---- 徽章 ---- */
+.badge {
+  display: inline-block; padding: .05em .5em; border-radius: 999px;
+  font-size: .78em; font-weight: 600; border: 1px solid transparent; white-space: nowrap;
+}
+.badge.todo { color: var(--todo); background: var(--todo-bg); border-color: currentColor; }
+.badge.fw { color: var(--fw); background: color-mix(in srgb, var(--fw) 14%, transparent); border-color: currentColor; }
+
+ul, ol { padding-left: 1.6rem; }
+li { margin: .3rem 0; }
+hr { border: none; border-top: 1px solid var(--border); margin: 2.2rem 0; }
+
+@media (max-width: 1000px) {
+  .layout { flex-direction: column; gap: 0; }
+  .toc { position: static; width: auto; flex: none; max-height: none;
+         border-right: none; border-bottom: 1px solid var(--border); padding: 1.25rem 0; }
+  main { padding-top: 1rem; }
+}
+@media print {
+  .toc { display: none; }
+  body { font-size: 11pt; }
+  h2, h3 { break-after: avoid; }
+  table, pre, blockquote { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="目录">
+<h2>目录</h2>
+<ol><li><a class="lv1" href="#src-transaction-模块函数总结-lab-4"><code>src/transaction</code> 模块函数总结（Lab 4）</a><ol><li><a class="lv2" href="#一-模块总览">一、模块总览</a><ol><li><a class="lv3" href="#1-1-文件清单">1.1 文件清单</a></li></ol><ol><li><a class="lv3" href="#1-2-模块结构">1.2 模块结构</a></li></ol><ol><li><a class="lv3" href="#1-3-关键类型速查">1.3 关键类型速查</a></li></ol><ol><li><a class="lv3" href="#1-4-事务与框架的接线点-已由框架提供">1.4 事务与框架的接线点（已由框架提供）</a></li></ol></li></ol><ol><li><a class="lv2" href="#二-src-transaction-txn_defs-h">二、<code>src/transaction/txn_defs.h</code></a><ol><li><a class="lv3" href="#2-1-enum-class-transactionstate-框架">2.1 <code>enum class TransactionState</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-2-enum-class-isolationlevel-框架">2.2 <code>enum class IsolationLevel</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-3-enum-class-wtype-框架">2.3 <code>enum class WType</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-4-class-writerecord-框架">2.4 <code>class WriteRecord</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-5-enum-class-lockdatatype-框架">2.5 <code>enum class LockDataType</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-6-class-lockdataid-框架">2.6 <code>class LockDataId</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-7-enum-class-abortreason-框架">2.7 <code>enum class AbortReason</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#2-8-class-transactionabortexception-框架">2.8 <code>class TransactionAbortException</code> [框架]</a></li></ol></li></ol><ol><li><a class="lv2" href="#三-src-transaction-transaction-h">三、<code>src/transaction/transaction.h</code></a><ol><li><a class="lv3" href="#3-1-class-transaction-框架">3.1 <code>class Transaction</code> [框架]</a></li></ol></li></ol><ol><li><a class="lv2" href="#四-src-transaction-transaction_manager-h-cpp">四、<code>src/transaction/transaction_manager.h</code> / <code>.cpp</code></a><ol><li><a class="lv3" href="#4-1-enum-class-concurrencymode-框架">4.1 <code>enum class ConcurrencyMode</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#4-2-class-transactionmanager-部分框架-部分-todo">4.2 <code>class TransactionManager</code> [部分框架 / 部分 Todo]</a></li></ol></li></ol><ol><li><a class="lv2" href="#五-src-transaction-concurrency-lock_manager-h-cpp">五、<code>src/transaction/concurrency/lock_manager.h</code> / <code>.cpp</code></a><ol><li><a class="lv3" href="#5-1-锁模式与队列模式-框架">5.1 锁模式与队列模式 [框架]</a></li></ol><ol><li><a class="lv3" href="#5-2-class-lockmanager-lockrequest-框架">5.2 <code>class LockManager::LockRequest</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#5-3-class-lockmanager-lockrequestqueue-框架">5.3 <code>class LockManager::LockRequestQueue</code> [框架]</a></li></ol><ol><li><a class="lv3" href="#5-4-class-lockmanager-部分框架-部分-todo">5.4 <code>class LockManager</code> [部分框架 / 部分 Todo]</a></li></ol></li></ol><ol><li><a class="lv2" href="#六-待实现清单-todo-汇总">六、待实现清单（<code>[Todo]</code> 汇总）</a><ol><li><a class="lv3" href="#6-1-事务管理器-实验一-40-分">6.1 事务管理器（实验一，40 分）</a></li></ol><ol><li><a class="lv3" href="#6-2-锁管理器-实验二任务-1-60-分中的基础部分">6.2 锁管理器（实验二任务 1，60 分中的基础部分）</a></li></ol><ol><li><a class="lv3" href="#6-3-两阶段封锁的接线点-实验二任务-2-框架之外">6.3 两阶段封锁的接线点（实验二任务 2，框架之外）</a></li></ol></li></ol><ol><li><a class="lv2" href="#七-阅读与实现提示">七、阅读与实现提示</a></li></ol></li></ol>
+</nav>
+<main>
+<h1 id="src-transaction-模块函数总结-lab-4"><code>src/transaction</code> 模块函数总结（Lab 4）</h1>
+<blockquote>
+<p>覆盖 <code>src/transaction</code> 下全部 6 个文件（含 <code>concurrency/</code> 子目录），约 <strong>452 行</strong>、<strong>15 个枚举/类型</strong>、<strong>约 60 个函数与成员函数</strong>。
+标注 <span class="badge todo">[Todo]</span> 的条目表示当前仍是实验骨架、等待学生实现；标注 <span class="badge fw">[框架]</span> 的条目表示框架已经实现，可直接调用。
+评分口径对应 <a href="RUCBase-Lab4%5B%E5%B9%B6%E5%8F%91%E6%8E%A7%E5%88%B6%5D.md">Lab 4：并发控制</a>：实验一（事务管理器，40 分）与实验二（并发控制，60 分）落在本文范围内。</p>
+</blockquote>
+<h2 id="一-模块总览">一、模块总览</h2>
+<h3 id="1-1-文件清单">1.1 文件清单</h3>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>行数</th>
+<th>主要职责</th>
+<th>核心类型</th>
+<th>函数数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>transaction/txn_defs.h</code></td>
+<td>159</td>
+<td>事务状态、写记录、锁对象标识、事务中止异常</td>
+<td><code>WriteRecord</code>、<code>LockDataId</code>、<code>TransactionAbortException</code></td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>transaction/transaction.h</code></td>
+<td>63</td>
+<td>一条事务的状态与持有资源</td>
+<td><code>Transaction</code></td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>transaction/transaction_manager.h</code></td>
+<td>69</td>
+<td>事务表与事务生命周期</td>
+<td><code>TransactionManager</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>transaction/transaction_manager.cpp</code></td>
+<td>33</td>
+<td><code>begin</code> / <code>commit</code> / <code>abort</code> 的骨架</td>
+<td>—</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>transaction/concurrency/lock_manager.h</code></td>
+<td>67</td>
+<td>锁表、锁请求队列与加锁接口</td>
+<td><code>LockManager</code></td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>transaction/concurrency/lock_manager.cpp</code></td>
+<td>61</td>
+<td>7 个加解锁接口的骨架</td>
+<td>—</td>
+<td>7</td>
+</tr>
+</tbody>
+</table>
+<h3 id="1-2-模块结构">1.2 模块结构</h3>
+<pre><code>                    ┌──────────────────────────┐
+                    │      TransactionManager    │  事务表 txn_map_
+                    │  begin / commit / abort    │  next_txn_id_ / next_timestamp_
+                    └───────┬───────────┬────────┘
+                            │           │  借用指针
+                            ▼           ▼
+                    ┌───────────┐   ┌──────────────┐
+                    │ Transaction│   │  LockManager │  锁表 lock_table_
+                    │ write_set_│   │  多粒度锁      │  LockDataId → LockRequestQueue
+                    │ lock_set_ │   └──────────────┘
+                    └─────┬─────┘
+                          │ 写操作 / 锁申请
+                          ▼
+              RmFileHandle::insert_record / update_record / delete_record
+              （记录层接口已带 Context*，是加锁与写集的挂载点）
+</code></pre>
+<h3 id="1-3-关键类型速查">1.3 关键类型速查</h3>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>定义位置</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TransactionState</code></td>
+<td><code>txn_defs.h:19</code></td>
+<td><code>DEFAULT</code> → <code>GROWING</code> → <code>SHRINKING</code> → <code>COMMITTED</code> / <code>ABORTED</code></td>
+</tr>
+<tr>
+<td><code>IsolationLevel</code></td>
+<td><code>txn_defs.h:22</code></td>
+<td><code>READ_UNCOMMITTED</code> / <code>REPEATABLE_READ</code> / <code>READ_COMMITTED</code> / <code>SERIALIZABLE</code>（本赛题用可串行化）</td>
+</tr>
+<tr>
+<td><code>WType</code></td>
+<td><code>txn_defs.h:25</code></td>
+<td><code>INSERT_TUPLE</code> / <code>DELETE_TUPLE</code> / <code>UPDATE_TUPLE</code></td>
+</tr>
+<tr>
+<td><code>WriteRecord</code></td>
+<td><code>txn_defs.h:38</code></td>
+<td>一条写操作的逆操作日志，回滚时按它撤销</td>
+</tr>
+<tr>
+<td><code>LockDataType</code></td>
+<td><code>txn_defs.h:71</code></td>
+<td><code>TABLE</code>（表级）/ <code>RECORD</code>（行级）</td>
+</tr>
+<tr>
+<td><code>LockDataId</code></td>
+<td><code>txn_defs.h:76</code></td>
+<td>锁对象唯一标识：<code>fd</code> + <code>Rid</code> + 类型</td>
+</tr>
+<tr>
+<td><code>AbortReason</code></td>
+<td><code>txn_defs.h:124</code></td>
+<td><code>LOCK_ON_SHIRINKING</code> / <code>UPGRADE_CONFLICT</code> / <code>DEADLOCK_PREVENTION</code></td>
+</tr>
+<tr>
+<td><code>TransactionAbortException</code></td>
+<td><code>txn_defs.h:127</code></td>
+<td>事务被中止时抛出，由 <code>server.cpp:310</code> 捕获并回滚</td>
+</tr>
+<tr>
+<td><code>ConcurrencyMode</code></td>
+<td><code>transaction_manager.h:18</code></td>
+<td><code>TWO_PHASE_LOCKING</code> / <code>BASIC_TO</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>类型别名（<code>src/common/config.h</code>）：<code>txn_id_t = int32_t</code>、<code>lsn_t = int32_t</code>、<code>timestamp_t = int32_t</code>，<code>INVALID_TXN_ID = -1</code>、<code>INVALID_LSN = -1</code>。</p>
+</blockquote>
+<h3 id="1-4-事务与框架的接线点-已由框架提供">1.4 事务与框架的接线点（已由框架提供）</h3>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>server.cpp:328</code> <code>Server::prepare_transaction()</code></td>
+<td>每条语句执行前把会话事务挂到 <code>Context</code>；会话无事务或事务已结束时调 <code>transaction_manager_.begin()</code> 新开一个，并置 <code>txn_mode = false</code>（自动提交模式）</td>
+</tr>
+<tr>
+<td><code>server.cpp:338</code> <code>Server::finish_session_transaction()</code></td>
+<td>清除 <code>Context</code> 里的事务并把会话的 <code>transaction_id</code> 置为 <code>INVALID_TXN_ID</code></td>
+</tr>
+<tr>
+<td><code>server.cpp:343</code> <code>Server::cleanup_failed_request()</code></td>
+<td>请求出错时，对非显式事务（<code>txn_mode == false</code>）调用 <code>abort()</code> 回滚</td>
+</tr>
+<tr>
+<td><code>server.cpp:310</code></td>
+<td>捕获 <code>TransactionAbortException</code> → 调 <code>abort()</code> → 回 <code>kTagTransactionAbort</code> 帧</td>
+</tr>
+<tr>
+<td><code>server.cpp:301-307</code></td>
+<td>注释掉的 <code>RUCBASE_LAB4_AUTO_COMMIT</code> 段：Lab 4 需按实验文档启用“非显式事务语句结束即提交”</td>
+</tr>
+<tr>
+<td><code>execution/execution_manager.cpp:109-136</code></td>
+<td><code>begin</code> / <code>commit</code> / <code>abort</code> / <code>rollback</code> 语句目前抛 <code>NotImplementedError(&quot;Lab 4 transaction control&quot;)</code>，需要按 Lab 4 实验文档接上 <code>TransactionManager</code></td>
+</tr>
+<tr>
+<td><code>record/rm_file_handle.h:117-126</code></td>
+<td><code>get_record</code> / <code>insert_record</code> / <code>delete_record</code> / <code>update_record</code> 均已带 <code>Context*</code> 参数，是申请行级锁与登记写集的挂载点</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="二-src-transaction-txn_defs-h">二、<code>src/transaction/txn_defs.h</code></h2>
+<h3 id="2-1-enum-class-transactionstate-框架">2.1 <code>enum class TransactionState</code> [框架]</h3>
+<p><code>DEFAULT</code>（初始）、<code>GROWING</code>（只能加新锁，不能释放）、<code>SHRINKING</code>（只能释放锁，不能加新锁）、<code>COMMITTED</code>、<code>ABORTED</code>。</p>
+<blockquote>
+<p>两阶段封锁的状态机就靠这三个状态约束：<code>GROWING</code> 期间申请 <code>SHRINKING</code> 锁要抛 <code>TransactionAbortException(LOCK_ON_SHIRINKING)</code>。</p>
+</blockquote>
+<h3 id="2-2-enum-class-isolationlevel-框架">2.2 <code>enum class IsolationLevel</code> [框架]</h3>
+<p>四个取值，当前赛题统一使用 <code>SERIALIZABLE</code>。</p>
+<h3 id="2-3-enum-class-wtype-框架">2.3 <code>enum class WType</code> [框架]</h3>
+<p><code>INSERT_TUPLE = 0</code>、<code>DELETE_TUPLE</code>、<code>UPDATE_TUPLE</code>。<strong>注意 <code>INSERT_TUPLE</code> 的值是 0</strong>，所以 <code>WriteRecord::wtype_</code> 的默认值就是插入。</p>
+<h3 id="2-4-class-writerecord-框架">2.4 <code>class WriteRecord</code> [框架]</h3>
+<p>事务的写操作记录，回滚时按它逆操作。</p>
+<p><strong>成员</strong>：<code>wtype_</code>、<code>tab_name_</code>、<code>rid_</code>、<code>record_</code>（被删除/更新前的旧记录内容）。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WriteRecord() = default</code></td>
+<td>默认构造</td>
+</tr>
+<tr>
+<td><code>WriteRecord(WType wtype, std::string tab_name, const Rid&amp; rid)</code></td>
+<td>插入操作（无旧值）</td>
+</tr>
+<tr>
+<td><code>WriteRecord(WType wtype, std::string tab_name, const Rid&amp; rid, RmRecord record)</code></td>
+<td>删除 / 更新操作（携带旧值，用于回滚）</td>
+</tr>
+<tr>
+<td><code>~WriteRecord() = default</code></td>
+<td>默认析构</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] WType write_type() const noexcept</code></td>
+<td>写操作类型</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] const std::string&amp; table_name() const noexcept</code></td>
+<td>目标表名</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] const Rid&amp; rid() const noexcept</code></td>
+<td>记录位置</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] const RmRecord&amp; record() const noexcept</code></td>
+<td>旧记录内容</td>
+</tr>
+</tbody>
+</table>
+<h3 id="2-5-enum-class-lockdatatype-框架">2.5 <code>enum class LockDataType</code> [框架]</h3>
+<p><code>TABLE = 0</code>（表级锁）、<code>RECORD = 1</code>（行级锁）。</p>
+<h3 id="2-6-class-lockdataid-框架">2.6 <code>class LockDataId</code> [框架]</h3>
+<p>加锁对象的唯一标识：<code>(fd, rid, type)</code>。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LockDataId(int fd, LockDataType type)</code></td>
+<td>表级锁。<code>assert(type == TABLE)</code>，<code>rid</code> 置为 <code>(-1, -1)</code></td>
+</tr>
+<tr>
+<td><code>LockDataId(int fd, const Rid&amp; rid, LockDataType type)</code></td>
+<td>行级锁。<code>assert(type == RECORD)</code></td>
+</tr>
+<tr>
+<td><code>uint64_t hash_key() const noexcept</code></td>
+<td>编码为无符号哈希输入：表级取 <code>fd_</code>；行级为 <code>type &lt;&lt; 63 | fd &lt;&lt; 31 | page_no &lt;&lt; 16 | slot_no</code>（全部转成无符号，避免有符号移位）</td>
+</tr>
+<tr>
+<td><code>bool operator==(const LockDataId&amp;) const noexcept</code></td>
+<td>类型、<code>fd_</code>、<code>rid_</code> 三者都相同才相等</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fd_</code></td>
+<td>表的文件描述符</td>
+</tr>
+<tr>
+<td><code>rid_</code></td>
+<td>行级锁的记录位置；表级锁为 <code>(-1,-1)</code></td>
+</tr>
+<tr>
+<td><code>type_</code></td>
+<td>锁粒度</td>
+</tr>
+</tbody>
+</table>
+<p><strong>配套</strong>：<code>template &lt;&gt; struct std::hash&lt;LockDataId&gt;</code>（<code>txn_defs.h:118</code>）把 <code>hash_key()</code> 接进标准哈希，供 <code>std::unordered_map&lt;LockDataId, LockRequestQueue&gt;</code> 使用。</p>
+<h3 id="2-7-enum-class-abortreason-框架">2.7 <code>enum class AbortReason</code> [框架]</h3>
+<p><code>LOCK_ON_SHIRINKING = 0</code>（在收缩阶段申请新锁）、<code>UPGRADE_CONFLICT</code>（锁升级与等待升级的事务冲突）、<code>DEADLOCK_PREVENTION</code>（no-wait 死锁预防触发）。</p>
+<h3 id="2-8-class-transactionabortexception-框架">2.8 <code>class TransactionAbortException</code> [框架]</h3>
+<p>事务中止异常，继承 <code>std::exception</code>。</p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit TransactionAbortException(txn_id_t txn_id, AbortReason abort_reason)</code></td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>txn_id_t get_transaction_id() const noexcept</code></td>
+<td>被中止的事务 ID</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] AbortReason abort_reason() const noexcept</code></td>
+<td>中止原因</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] std::string info() const</code></td>
+<td>生成人类可读的中止说明（按原因分三种文案）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><code>server.cpp:310</code> 会捕获这个异常并调用 <code>transaction_manager_.abort()</code> 回滚，然后给客户端回一个 <code>kTagTransactionAbort</code> 帧。</p>
+</blockquote>
+<hr />
+<h2 id="三-src-transaction-transaction-h">三、<code>src/transaction/transaction.h</code></h2>
+<h3 id="3-1-class-transaction-框架">3.1 <code>class Transaction</code> [框架]</h3>
+<p>一条事务的状态与它持有的资源。</p>
+<p><strong>成员</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>txn_mode_</code></td>
+<td>是否处于显式事务模式（<code>BEGIN</code> 之后为 true）。false 表示自动提交：语句结束即提交</td>
+</tr>
+<tr>
+<td><code>state_</code></td>
+<td>事务状态机（见 2.1）</td>
+</tr>
+<tr>
+<td><code>isolation_level_</code></td>
+<td>隔离级别</td>
+</tr>
+<tr>
+<td><code>thread_id_</code></td>
+<td>创建事务的线程 ID</td>
+</tr>
+<tr>
+<td><code>prev_lsn_</code></td>
+<td>上一条日志的 LSN，供恢复/回滚沿日志链回溯</td>
+</tr>
+<tr>
+<td><code>txn_id_</code></td>
+<td>事务 ID</td>
+</tr>
+<tr>
+<td><code>start_ts_</code></td>
+<td>开始时间戳</td>
+</tr>
+<tr>
+<td><code>write_set_</code></td>
+<td>写集（<code>std::deque&lt;WriteRecord&gt;</code>），回滚时逆序撤销</td>
+</tr>
+<tr>
+<td><code>lock_set_</code></td>
+<td>该事务持有的锁（<code>std::unordered_set&lt;LockDataId&gt;</code>），提交/回滚时统一释放</td>
+</tr>
+</tbody>
+</table>
+<p><strong>函数清单</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit Transaction(txn_id_t txn_id, IsolationLevel isolation_level = IsolationLevel::SERIALIZABLE)</code></td>
+<td>构造函数；记录线程 ID，<code>prev_lsn_</code> 初值 <code>INVALID_LSN</code></td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] txn_id_t get_transaction_id() const noexcept</code></td>
+<td>事务 ID</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] std::thread::id get_thread_id() const noexcept</code></td>
+<td>创建线程 ID</td>
+</tr>
+<tr>
+<td><code>void set_txn_mode(bool txn_mode)</code></td>
+<td>设置显式/自动提交模式</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] bool get_txn_mode() const noexcept</code></td>
+<td>是否显式事务模式</td>
+</tr>
+<tr>
+<td><code>void set_start_ts(timestamp_t start_ts)</code></td>
+<td>设置开始时间戳</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] timestamp_t get_start_ts() const noexcept</code></td>
+<td>开始时间戳</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] IsolationLevel get_isolation_level() const noexcept</code></td>
+<td>隔离级别</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] TransactionState get_state() const noexcept</code></td>
+<td>当前状态</td>
+</tr>
+<tr>
+<td><code>void set_state(TransactionState state)</code></td>
+<td>设置状态</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] lsn_t get_prev_lsn() const noexcept</code></td>
+<td>上一条日志 LSN</td>
+</tr>
+<tr>
+<td><code>void set_prev_lsn(lsn_t prev_lsn)</code></td>
+<td>设置上一条日志 LSN</td>
+</tr>
+<tr>
+<td><code>void append_write_record(WriteRecord record)</code></td>
+<td>追加一条写记录到写集</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] std::deque&lt;WriteRecord&gt;&amp; write_set() noexcept</code></td>
+<td>可写写集引用</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] const std::deque&lt;WriteRecord&gt;&amp; write_set() const noexcept</code></td>
+<td>只读写集引用</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] std::unordered_set&lt;LockDataId&gt;&amp; lock_set() noexcept</code></td>
+<td>可写锁集引用</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] const std::unordered_set&lt;LockDataId&gt;&amp; lock_set() const noexcept</code></td>
+<td>只读锁集引用</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>写集用 <code>std::deque</code> 而非 <code>vector</code>：回滚要<strong>从后往前</strong>撤销，<code>deque</code> 的 <code>push_back</code>/<code>back()</code>/<code>pop_back()</code> 语义最直接。</p>
+</blockquote>
+<hr />
+<h2 id="四-src-transaction-transaction_manager-h-cpp">四、<code>src/transaction/transaction_manager.h</code> / <code>.cpp</code></h2>
+<h3 id="4-1-enum-class-concurrencymode-框架">4.1 <code>enum class ConcurrencyMode</code> [框架]</h3>
+<p><code>TWO_PHASE_LOCKING = 0</code>（本赛题默认）、<code>BASIC_TO</code>（基础时间戳排序）。</p>
+<h3 id="4-2-class-transactionmanager-部分框架-部分-todo">4.2 <code>class TransactionManager</code> [部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>concurrency_mode_</code></td>
+<td>并发控制算法</td>
+</tr>
+<tr>
+<td><code>next_txn_id_</code></td>
+<td>原子自增的事务 ID 分配器</td>
+</tr>
+<tr>
+<td><code>next_timestamp_</code></td>
+<td>原子自增的时间戳分配器</td>
+</tr>
+<tr>
+<td><code>latch_</code></td>
+<td>保护事务表的互斥量</td>
+</tr>
+<tr>
+<td><code>txn_map_</code></td>
+<td>事务表：<code>txn_id → unique_ptr&lt;Transaction&gt;</code>，<strong>由本类独占</strong></td>
+</tr>
+<tr>
+<td><code>sm_manager_</code></td>
+<td>用于回滚时访问表与索引的元数据管理器</td>
+</tr>
+<tr>
+<td><code>lock_manager_</code></td>
+<td>锁管理器</td>
+</tr>
+</tbody>
+</table>
+<p><strong>函数清单</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explicit TransactionManager(LockManager*, SmManager*, ConcurrencyMode = TWO_PHASE_LOCKING)</code></td>
+<td>框架</td>
+<td>构造函数</td>
+</tr>
+<tr>
+<td><code>Transaction* begin(LogManager* log_manager)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>开始新事务：分配新的 <code>txn_id</code>，<code>make_unique&lt;Transaction&gt;</code>，移入 <code>txn_map_</code>，返回表中的借用指针。源码注释明确要求<strong>不要从外部传入 <code>Transaction*</code></strong>，所有事务都必须由本函数创建并登记</td>
+</tr>
+<tr>
+<td><code>void commit(Transaction* txn, LogManager* log_manager)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>提交：释放该事务持有的全部锁、清理写集、从事务表中移除（<code>unique_ptr</code> 析构即释放对象），并把状态置为 <code>COMMITTED</code></td>
+</tr>
+<tr>
+<td><code>void abort(Transaction* txn, LogManager* log_manager)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>回滚：<strong>从后往前</strong>撤销 <code>write_set()</code> 中的写操作（先删索引项、再删/恢复记录），释放锁，再从事务表中移除事务，状态置为 <code>ABORTED</code></td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] ConcurrencyMode get_concurrency_mode() const noexcept</code></td>
+<td>框架</td>
+<td>读取并发控制算法</td>
+</tr>
+<tr>
+<td><code>void set_concurrency_mode(ConcurrencyMode)</code></td>
+<td>框架</td>
+<td>设置并发控制算法</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] LockManager* get_lock_manager() const noexcept</code></td>
+<td>框架</td>
+<td>取得锁管理器指针</td>
+</tr>
+<tr>
+<td><code>[[nodiscard]] Transaction* get_transaction(txn_id_t txn_id)</code></td>
+<td>框架</td>
+<td>按 ID 查找事务；<code>INVALID_TXN_ID</code> 或查不到返回 <code>nullptr</code>；返回的是表中借用指针，有效期直到该事务被移除</td>
+</tr>
+</tbody>
+</table>
+<p><strong>框架注释给出的实现要点</strong>（<code>transaction_manager.cpp</code> 内的 Todo 说明）</p>
+<ul>
+<li><code>begin</code>：①分配新 <code>txn_id</code> → ②<code>make_unique&lt;Transaction&gt;</code> → ③移入 <code>txn_map_</code> → ④返回借用指针。</li>
+<li><code>commit</code>：释放锁 → 清理写集 → 从 <code>txn_map_</code> 移除。</li>
+<li><code>abort</code>：按 <code>write_set()</code> 逆序撤销写操作 → 释放锁 → 从 <code>txn_map_</code> 移除。
+<ul>
+<li>实验文档补充：<strong>同一条记录上连续更新多次，只有按相反顺序撤销才能恢复到事务开始前的值</strong>。</li>
+</ul>
+</li>
+</ul>
+<blockquote>
+<p>⚠️ <code>commit</code>/<code>abort</code> 里对 <code>txn_map_</code> 的删除要持 <code>latch_</code>；<code>get_transaction()</code> 返回的是借用指针，取用后不要再假设它长期有效。</p>
+</blockquote>
+<hr />
+<h2 id="五-src-transaction-concurrency-lock_manager-h-cpp">五、<code>src/transaction/concurrency/lock_manager.h</code> / <code>.cpp</code></h2>
+<h3 id="5-1-锁模式与队列模式-框架">5.1 锁模式与队列模式 [框架]</h3>
+<table>
+<thead>
+<tr>
+<th>枚举</th>
+<th>取值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LockManager::LockMode</code></td>
+<td><code>SHARED</code>、<code>EXCLUSIVE</code>、<code>INTENTION_SHARED</code>、<code>INTENTION_EXCLUSIVE</code>、<code>S_IX</code></td>
+<td>单个加锁申请的模式。<code>S_IX</code> = 意向排他 + 共享</td>
+</tr>
+<tr>
+<td><code>LockManager::GroupLockMode</code></td>
+<td><code>NON_LOCK</code>、<code>IS</code>、<code>IX</code>、<code>S</code>、<code>X</code>、<code>SIX</code></td>
+<td>一个数据项上<strong>所有已授予锁的汇总模式</strong>（排队中最强的那个）</td>
+</tr>
+</tbody>
+</table>
+<p><code>inline constexpr const char* GroupLockModeStr[] = {&quot;NON_LOCK&quot;, &quot;IS&quot;, &quot;IX&quot;, &quot;S&quot;, &quot;X&quot;, &quot;SIX&quot;};</code>（<code>lock_manager.h:17</code>）与枚举顺序一一对应，可直接用它把 <code>GroupLockMode</code> 转成可读字符串。</p>
+<h3 id="5-2-class-lockmanager-lockrequest-框架">5.2 <code>class LockManager::LockRequest</code> [框架]</h3>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>txn_id_</code></td>
+<td>申请加锁的事务 ID</td>
+</tr>
+<tr>
+<td><code>lock_mode_</code></td>
+<td>申请的模式</td>
+</tr>
+<tr>
+<td><code>granted_</code></td>
+<td>该申请是否已被授予</td>
+</tr>
+</tbody>
+</table>
+<p>构造函数：<code>LockRequest(txn_id_t txn_id, LockMode lock_mode)</code>，初始 <code>granted_ = false</code>。</p>
+<h3 id="5-3-class-lockmanager-lockrequestqueue-框架">5.3 <code>class LockManager::LockRequestQueue</code> [框架]</h3>
+<p>某个数据项上的加锁队列。</p>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>request_queue_</code></td>
+<td><code>std::list&lt;LockRequest&gt;</code>，按到达顺序排队的申请</td>
+</tr>
+<tr>
+<td><code>cv_</code></td>
+<td>条件变量，用于唤醒等待中的申请（no-wait 策略下通常用不到）</td>
+</tr>
+<tr>
+<td><code>group_lock_mode_</code></td>
+<td>队列当前的汇总锁模式，初值 <code>NON_LOCK</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-4-class-lockmanager-部分框架-部分-todo">5.4 <code>class LockManager</code> [部分框架 / 部分 Todo]</h3>
+<p><strong>成员</strong></p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>latch_</code></td>
+<td>保护锁表的互斥量</td>
+</tr>
+<tr>
+<td><code>lock_table_</code></td>
+<td>全局锁表：<code>LockDataId → LockRequestQueue</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>函数清单</strong></p>
+<table>
+<thead>
+<tr>
+<th>函数</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LockManager() = default</code></td>
+<td>框架</td>
+<td>默认构造</td>
+</tr>
+<tr>
+<td><code>~LockManager() = default</code></td>
+<td>框架</td>
+<td>默认析构</td>
+</tr>
+<tr>
+<td><code>bool lock_shared_on_record(Transaction* txn, const Rid&amp; rid, int tab_fd)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>申请行级共享锁（S）。需要阻塞直到成功或失败；成功返回 true，否则 false</td>
+</tr>
+<tr>
+<td><code>bool lock_exclusive_on_record(Transaction* txn, const Rid&amp; rid, int tab_fd)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>申请行级排他锁（X）。需要阻塞直到成功或失败；成功返回 true，否则 false</td>
+</tr>
+<tr>
+<td><code>bool lock_shared_on_table(Transaction* txn, int tab_fd)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>申请表级共享锁（S）</td>
+</tr>
+<tr>
+<td><code>bool lock_exclusive_on_table(Transaction* txn, int tab_fd)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>申请表级排他锁（X）</td>
+</tr>
+<tr>
+<td><code>bool lock_IS_on_table(Transaction* txn, int tab_fd)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>申请表级意向共享锁（IS）</td>
+</tr>
+<tr>
+<td><code>bool lock_IX_on_table(Transaction* txn, int tab_fd)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>申请表级意向排他锁（IX）</td>
+</tr>
+<tr>
+<td><code>bool unlock(Transaction* txn, LockDataId lock_data_id)</code></td>
+<td><span class="badge todo">[Todo]</span></td>
+<td>释放指定锁；更新锁表，成功返回 true</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><code>lock_manager.cpp</code> 中这 7 个函数目前都是 <code>{ return true; }</code> 的空壳（注释保留了参数说明），需要整体实现。
+行级锁的 <code>LockDataId</code> 用 <code>LockDataId(tab_fd, rid, LockDataType::RECORD)</code>；表级与意向锁用 <code>LockDataId(tab_fd, LockDataType::TABLE)</code>。</p>
+</blockquote>
+<hr />
+<h2 id="六-待实现清单-todo-汇总">六、待实现清单（<code>[Todo]</code> 汇总）</h2>
+<h3 id="6-1-事务管理器-实验一-40-分">6.1 事务管理器（实验一，40 分）</h3>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>函数</th>
+<th>分值归属</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>transaction/transaction_manager.cpp</code></td>
+<td><code>TransactionManager::begin(LogManager*)</code></td>
+<td><code>commit_test</code> / <code>abort_test</code> 各 20 分</td>
+</tr>
+<tr>
+<td><code>transaction/transaction_manager.cpp</code></td>
+<td><code>TransactionManager::commit(Transaction*, LogManager*)</code></td>
+<td>同上</td>
+</tr>
+<tr>
+<td><code>transaction/transaction_manager.cpp</code></td>
+<td><code>TransactionManager::abort(Transaction*, LogManager*)</code></td>
+<td>同上</td>
+</tr>
+</tbody>
+</table>
+<h3 id="6-2-锁管理器-实验二任务-1-60-分中的基础部分">6.2 锁管理器（实验二任务 1，60 分中的基础部分）</h3>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>函数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>lock_shared_on_record</code></td>
+<td>行级读锁</td>
+</tr>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>lock_exclusive_on_record</code></td>
+<td>行级写锁</td>
+</tr>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>lock_shared_on_table</code></td>
+<td>表级读锁</td>
+</tr>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>lock_exclusive_on_table</code></td>
+<td>表级写锁</td>
+</tr>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>lock_IS_on_table</code></td>
+<td>表级意向读锁</td>
+</tr>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>lock_IX_on_table</code></td>
+<td>表级意向写锁</td>
+</tr>
+<tr>
+<td><code>concurrency/lock_manager.cpp</code></td>
+<td><code>unlock</code></td>
+<td>解锁</td>
+</tr>
+</tbody>
+</table>
+<h3 id="6-3-两阶段封锁的接线点-实验二任务-2-框架之外">6.3 两阶段封锁的接线点（实验二任务 2，框架之外）</h3>
+<p>框架已把接口留好，<strong>这些文件也要改</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>接口</th>
+<th>要做的事</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/record/rm_file_handle.cpp</code></td>
+<td><code>get_record(const Rid&amp;, Context*)</code></td>
+<td>读记录前申请该元组上的行级共享锁</td>
+</tr>
+<tr>
+<td><code>src/record/rm_file_handle.cpp</code></td>
+<td><code>delete_record(const Rid&amp;, Context*)</code></td>
+<td>删除前申请行级排他锁，并登记 <code>WriteRecord</code>（带旧值）</td>
+</tr>
+<tr>
+<td><code>src/record/rm_file_handle.cpp</code></td>
+<td><code>update_record(const Rid&amp;, const char*, Context*)</code></td>
+<td>更新前申请行级排他锁，并登记 <code>WriteRecord</code>（带旧值）</td>
+</tr>
+<tr>
+<td><code>src/system/sm_manager.cpp</code></td>
+<td><code>create_table</code> / <code>drop_table</code> / <code>create_index</code> / <code>drop_index</code></td>
+<td>申请表级意向锁（IX / IS），保护元数据结构</td>
+</tr>
+<tr>
+<td><code>src/execution/execution_manager.cpp</code></td>
+<td><code>run_cmd_utility()</code></td>
+<td>接上 <code>begin</code> / <code>commit</code> / <code>abort</code> / <code>rollback</code> 语句（当前抛 <code>NotImplementedError</code>）</td>
+</tr>
+<tr>
+<td><code>src/server/server.cpp</code></td>
+<td><code>RUCBASE_LAB4_AUTO_COMMIT</code> 段</td>
+<td>按实验文档启用“非显式事务语句结束即提交”</td>
+</tr>
+<tr>
+<td><code>src/execution/executor_insert.h</code></td>
+<td><code>InsertExecutor::next()</code></td>
+<td>插入成功后把 <code>(表名, rid)</code> 登记进事务写集</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="七-阅读与实现提示">七、阅读与实现提示</h2>
+<ol>
+<li>
+<p><strong>先画锁相容矩阵，再写代码</strong>。实验文档要求“先画出锁相容矩阵，再进行加锁解锁流程的梳理”。矩阵的两个维度是：申请模式（<code>S/X/IS/IX/S_IX</code>）× 已授予的汇总模式（<code>NON_LOCK/IS/IX/S/X/SIX</code>）。</p>
+</li>
+<li>
+<p><strong>意向锁的语义</strong>：<code>IS</code>/<code>IX</code> 是给表加的“提示锁”，声明“我迟早要锁这张表里的某些行”。因此它自身与行级锁相容，但会与表级 <code>X</code> 冲突；判断冲突时要<strong>沿层次自上而下</strong>检查（表级队列 → 行级队列）。</p>
+</li>
+<li>
+<p><strong>多粒度加锁的顺序不能反</strong>：先表级意向锁、后行级记录锁；释放时顺序相反。顺序反了会与自己持有的意向锁冲突（自己与自己不冲突是必要条件）。</p>
+</li>
+<li>
+<p><strong>no-wait 死锁预防</strong>：申请锁时如果发现与<strong>其他事务</strong>已授予的锁冲突，不等待，直接中止当前事务并抛 <code>TransactionAbortException(txn_id, AbortReason::DEADLOCK_PREVENTION)</code>。与<strong>自己</strong>已持有的锁不冲突（支持同一事务重复加锁与锁升级）。</p>
+</li>
+<li>
+<p><strong>锁升级冲突</strong>：事务想把已持有的 <code>S</code> 升级成 <code>X</code> 时，如果队列中已有其他事务在等待升级，按实验要求抛 <code>TransactionAbortException(..., AbortReason::UPGRADE_CONFLICT)</code>，避免升级等待引发的死锁。</p>
+</li>
+<li>
+<p><strong>两阶段封锁的状态约束</strong>：</p>
+<ul>
+<li><code>GROWING</code> 阶段只能申请新锁、不能释放；</li>
+<li><code>SHRINKING</code> 阶段只能释放、不能再申请新锁，否则抛 <code>TransactionAbortException(..., AbortReason::LOCK_ON_SHIRINKING)</code>；</li>
+<li><code>set_state(SHRINKING)</code> 是提交/回滚的第一步。</li>
+</ul>
+</li>
+<li>
+<p><strong>回滚必须逆序</strong>：<code>write_set()</code> 是 <code>std::deque</code>，用 <code>rbegin()/rend()</code> 逆序撤销。同一行被更新多次时，只有逆序撤销才能回到事务开始前的值。</p>
+</li>
+<li>
+<p><strong>回滚要同时撤销索引项</strong>：<code>InsertExecutor</code> 插入时会写索引；回滚插入时，除了删记录，还要按 <code>(key, rid)</code> 删掉索引里对应的那一项（普通索引同 key 可能多条，不能删错）。<code>UpdateExecutor</code> 同理。</p>
+</li>
+<li>
+<p><strong>删记录的位置问题</strong>：实验文档专门提问“回滚删除操作时，是否必须插入到 record 的原位置”。<code>RmFileHandle</code> 提供了 <code>insert_record(const Rid&amp;, const char*)</code> 这个带 RID 的重载，就是为回滚准备的——用它把记录放回原 <code>Rid</code>，才能保证其它事务看到的记录位置稳定。</p>
+</li>
+<li>
+<p><strong>锁的持有与释放要对称</strong>：<code>Transaction::lock_set()</code> 记录事务持有的所有 <code>LockDataId</code>；提交/回滚时遍历它逐个 <code>unlock()</code>。加锁成功时必须把 <code>LockDataId</code> 记进 <code>lock_set()</code>，否则锁永远不会被释放。</p>
+</li>
+<li>
+<p><strong><code>Context</code> 是加锁的入口</strong>：算子和记录层通过 <code>context-&gt;transaction()</code> 拿事务、<code>context-&gt;lock_manager()</code> 拿锁管理器。不要在算子里直接持有 <code>TransactionManager</code>。</p>
+</li>
+<li>
+<p><strong>测试建议</strong>：</p>
+<ul>
+<li>事务管理器：<code>cd src/test/transaction &amp;&amp; python3 transaction_test.py</code>（或 <code>ctest --preset lab4-transaction</code>）；</li>
+<li>并发控制：<code>cd src/test/concurrency &amp;&amp; python3 concurrency_test.py</code>，覆盖 <code>dirty_read</code> / <code>dirty_write</code> / <code>lost_update</code> / <code>unrepeatable_read</code> / <code>phantom_read</code> 等异常；</li>
+<li>失败日志在 <code>build/debug/test-logs</code>，服务端与客户端日志分开。</li>
+</ul>
+</li>
+</ol>
+
+</main>
+</div>
+</body>
+</html>

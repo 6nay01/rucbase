@@ -282,8 +282,19 @@ TEST_F(QueryPlanningTest, RequiresEveryCompositeIndexColumn) {
     EXPECT_TRUE(scan->index_col_names_.empty());
 }
 
-TEST_F(QueryPlanningTest, DoesNotChooseIndexForUnsupportedRangeScan) {
+TEST_F(QueryPlanningTest, UsesIndexForSingleColumnRangeScan) {
     auto parsed = rucbase::parser::Parse("select * from b where y > 1;");
+    ASSERT_TRUE(parsed.ok());
+
+    auto plan = planner_.do_planner(analyzer_.analyze(parsed.statement), nullptr);
+    auto* scan = FindScan(plan.get(), "b");
+    ASSERT_NE(scan, nullptr);
+    EXPECT_EQ(scan->tag, T_IndexScan);
+    EXPECT_EQ(scan->index_col_names_, (std::vector<std::string>{"y"}));
+}
+
+TEST_F(QueryPlanningTest, DoesNotChoosePartialCompositeRangeScan) {
+    auto parsed = rucbase::parser::Parse("select * from b where x > 1;");
     ASSERT_TRUE(parsed.ok());
 
     auto plan = planner_.do_planner(analyzer_.analyze(parsed.statement), nullptr);

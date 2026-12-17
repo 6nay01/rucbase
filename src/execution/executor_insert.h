@@ -15,12 +15,15 @@
 #include "common/defs.h"
 #include "common/errors.h"
 #include "executor_abstract.h"
+#include "index_lock_utils.h"
 #include "index/b_plus_tree.h"
 #include "index/index_manager.h"
 #include "record/rm_defs.h"
 #include "record/rm_file_handle.h"
 #include "system/sm_manager.h"
 #include "system/sm_meta.h"
+#include "transaction/txn_defs.h"
+#include "transaction/transaction.h"
 
 class InsertExecutor : public AbstractExecutor {
 private:
@@ -63,6 +66,12 @@ public:
             memcpy(rec.data + col.offset, val.raw->data, col.len);
         }
 
+        for (const IndexMeta& index : tab_.indexes) {
+            const std::string name = sm_manager_->get_index_manager()->make_index_name(tab_name_, index.cols);
+            BPlusTree* tree = sm_manager_->indexes_.at(name).get();
+            lock_index_key_exclusive(context_, tree, index, index.make_key(rec.data));
+        }
+
         rid_ = fh_->insert_record(rec.data, context_);
 
         // 逐个维护索引。唯一索引可能抛出 DuplicateKeyError，此时要撤销本条记录已经写入的
@@ -83,6 +92,9 @@ public:
             }
             fh_->delete_record(rid_, context_);
             throw;
+        }
+        if (context_ != nullptr && context_->transaction() != nullptr) {
+            context_->transaction()->append_write_record(WriteRecord(WType::INSERT_TUPLE, tab_name_, rid_));
         }
         return nullptr;
     }

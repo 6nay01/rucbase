@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstring>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -39,11 +40,28 @@ public:
         len_ = curr_offset;
     }
 
-    void begin_tuple() override { throw NotImplementedError("ProjectionExecutor::begin_tuple"); }
+    void begin_tuple() override { prev_->begin_tuple(); }
 
-    void next_tuple() override { throw NotImplementedError("ProjectionExecutor::next_tuple"); }
+    void next_tuple() override { prev_->next_tuple(); }
 
-    std::unique_ptr<RmRecord> next() override { throw NotImplementedError("ProjectionExecutor::next"); }
+    std::unique_ptr<RmRecord> next() override {
+        auto source = prev_->next();
+        auto result = std::make_unique<RmRecord>(static_cast<int>(len_));
+        for (size_t i = 0; i < sel_idxs_.size(); ++i) {
+            const ColMeta& col = cols_[i];
+            const ColMeta& source_col = prev_->cols()[sel_idxs_[i]];
+            std::memcpy(result->data + col.offset, source->data + source_col.offset, static_cast<size_t>(col.len));
+        }
+        return result;
+    }
+
+    size_t tuple_len() const override { return len_; }
+
+    const std::vector<ColMeta>& cols() const override { return cols_; }
+
+    bool is_end() const override { return prev_->is_end(); }
+
+    ColMeta get_col_offset(const TabCol& target) override { return *get_col(cols_, target); }
 
     Rid& rid() override { return abstract_rid_; }
 };
