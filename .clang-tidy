@@ -16,7 +16,6 @@ Checks: >
 WarningsAsErrors: ''
 
 HeaderFilterRegex: '(^|/)(src|rucbase_client)/'
-ExcludeHeaderFilterRegex: '(^|/)(build|cmake-build[^/]*|deps)/'
 
 SystemHeaders: false
 FormatStyle: file
