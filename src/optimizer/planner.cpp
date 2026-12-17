@@ -57,9 +57,7 @@ bool Planner::choose_index(const std::string& table,
         const bool single_column_range = index.cols.size() == 1 && has_range_condition(index.cols.front());
         if (full_key) {
             if (selected_full_key && index.cols.size() <= index_columns.size()) continue;
-        } else if (selected_full_key || !single_column_range) {
-            continue;
-        } else if (!index_columns.empty()) {
+        } else if (selected_full_key || !single_column_range || !index_columns.empty()) {
             continue;
         }
 

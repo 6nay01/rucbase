@@ -13,7 +13,7 @@ RmScan::RmScan(const RmFileHandle* file_handle) : file_handle_(file_handle) {
     // 初始化file_handle和rid（指向第一个存放了记录的位置）
     // 从第一个数据页的第一个槽位开始向后寻找
     rid_ = {.page_no = RM_FIRST_RECORD_PAGE, .slot_no = -1};
-    next();
+    RmScan::next();
 }
 
 /**
