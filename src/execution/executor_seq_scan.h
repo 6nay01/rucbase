@@ -59,19 +59,7 @@ public:
      */
     void begin_tuple() override {
         if (context_ != nullptr && context_->transaction() != nullptr && context_->lock_manager() != nullptr) {
-            const TabMeta& tab = sm_manager_->db_.get_table(tab_name_);
-            if (tab.indexes.empty()) {
-                context_->lock_manager()->lock_shared_on_table(context_->transaction(), fh_->fd());
-            } else {
-                context_->lock_manager()->lock_IS_on_table(context_->transaction(), fh_->fd());
-                const IndexMeta& index = tab.indexes.front();
-                const std::string index_name =
-                    sm_manager_->get_index_manager()->make_index_name(tab_name_, index.cols);
-                BPlusTree* tree = sm_manager_->indexes_.at(index_name).get();
-                context_->lock_manager()->lock_shared_on_index_range(
-                    context_->transaction(), tree->file_descriptor(), std::nullopt, false, std::nullopt, false,
-                    index_column_types(index), index_column_lengths(index));
-            }
+            context_->lock_manager()->lock_shared_on_table(context_->transaction(), fh_->fd());
         }
         scan_ = std::make_unique<RmScan>(fh_);
         if (scan_->is_end()) {

@@ -37,8 +37,6 @@ bool LockManager::lock(Transaction* txn, const LockDataId& lock_data_id, LockMod
         if ((existing->lock_mode_ == LockMode::SHARED && lock_mode == LockMode::INTENTION_EXCLUSIVE) ||
             (existing->lock_mode_ == LockMode::INTENTION_EXCLUSIVE && lock_mode == LockMode::SHARED)) {
             lock_mode = LockMode::S_IX;
-        } else if (existing->lock_mode_ == LockMode::INTENTION_SHARED && lock_mode == LockMode::SHARED) {
-            lock_mode = LockMode::SHARED;
         }
     }
 
